@@ -50,11 +50,25 @@ static char *trim(char *s) {
 }
 static void sset(char *dst, size_t n, const char *src) { strncpy(dst, src, n - 1); dst[n - 1] = 0; }
 
+/* 1/yes/true/on -> 1, 0/no/false/off -> 0, anything else -> -1 */
+static int parse_bool(const char *v) {
+    if (!strcmp(v, "1") || !strcmp(v, "yes") || !strcmp(v, "true") || !strcmp(v, "on")) return 1;
+    if (!strcmp(v, "0") || !strcmp(v, "no") || !strcmp(v, "false") || !strcmp(v, "off")) return 0;
+    return -1;
+}
+static int is_ascii(const char *s) {
+    for (; *s; s++) if ((unsigned char)*s >= 0x80) return 0;
+    return 1;
+}
+
 int bsnx_config_apply(FILE *f, bsnx_info *in, char *out_path, size_t out_sz, char *log, size_t log_sz) {
-    char line[256]; int problems = 0;
+    char line[256]; int problems = 0, first = 1;
     if (log_sz) log[0] = 0;
     while (fgets(line, sizeof line, f)) {
-        char *s = trim(line);
+        char *s = line;
+        if (first && !strncmp(s, "\xEF\xBB\xBF", 3)) s += 3;   /* UTF-8 BOM added by some editors */
+        first = 0;
+        s = trim(s);
         if (!*s || *s == '#' || *s == ';') continue;
         char *eq = strchr(s, '=');
         if (!eq) { logf_add(log, log_sz, "line without '=': ", s); problems++; continue; }
@@ -62,6 +76,9 @@ int bsnx_config_apply(FILE *f, bsnx_info *in, char *out_path, size_t out_sz, cha
         char *k = trim(s), *v = trim(eq + 1);
         /* allow a trailing "(...)" hint copied from the template, e.g. "on boot     (on boot | now)" */
         char *hint = strstr(v, "  ("); if (hint) { *hint = 0; v = trim(v); }
+        /* "version =   (long hint)" uncommented from the template means an empty value */
+        if (!strcmp(k, "version") && v[0] == '(') v = "";
+        if (strcmp(k, "output") && !is_ascii(v)) { logf_add(log, log_sz, "only Latin characters can be drawn: ", k); problems++; continue; }
 
         #define IS(x) (strcmp(k, x) == 0)
         #define SET(field) sset(in->field, sizeof in->field, v)
@@ -70,7 +87,7 @@ int bsnx_config_apply(FILE *f, bsnx_info *in, char *out_path, size_t out_sz, cha
         else if (IS("holder"))      SET(copyright_holder);
         else if (IS("year"))        SET(copyright_year);
         else if (IS("logo"))        { int l = bsnx_logo_from_name(v); if (l < 0) { logf_add(log, log_sz, "unknown logo: ", v); problems++; } else in->side_logo = l; }
-        else if (IS("hold"))        in->hold_enabled = (!strcmp(v, "1") || !strcmp(v, "yes") || !strcmp(v, "true"));
+        else if (IS("hold")) { int b = parse_bool(v); if (b < 0) { logf_add(log, log_sz, "use 1 or 0 for: ", k); problems++; } else in->hold_enabled = b; }
         else if (IS("hold_key"))    SET(hold_key);
         else if (IS("hold_timing")) SET(hold_timing);
         else if (IS("bootloader"))  SET(bootloader);
@@ -80,7 +97,7 @@ int bsnx_config_apply(FILE *f, bsnx_info *in, char *out_path, size_t out_sz, cha
         else if (IS("cpu"))         SET(cpu);
         else if (IS("secondary_master")) SET(secondary_master);
         else if (IS("secondary_slave"))  SET(secondary_slave);
-        else if (IS("show_serial")) in->show_serial = (!strcmp(v, "1") || !strcmp(v, "yes") || !strcmp(v, "true"));
+        else if (IS("show_serial")) { int b = parse_bool(v); if (b < 0) { logf_add(log, log_sz, "use 1 or 0 for: ", k); problems++; } else in->show_serial = b; }
         else if (IS("board_line"))  { SET(board_line); in->board_line_set = 1; }
         else if (IS("bios_id"))     { SET(bios_id);    in->bios_id_set = 1; }
         else if (IS("line1"))       SET(extra[0]);

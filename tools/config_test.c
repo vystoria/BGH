@@ -64,6 +64,24 @@ int main(void) {
     assert(!strcmp(a.cfw_version, "1.12.2"));
     bsnx_apply_cfw_preset(&a, "sxos");
     assert(a.cfw_version[0] == 0);
+    /* 6. BOM, hint-only version, booleans, non-Latin text */
+    const char *t6 = "\xEF\xBB\xBFhold = off\nversion =      (hint)\nshow_serial = on\n";
+    bsnx_info_defaults(&a);
+    f = fmemopen((void *)t6, strlen(t6), "r");
+    p = bsnx_config_apply(f, &a, out, sizeof out, log, sizeof log); fclose(f);
+    assert(p == 0 && a.hold_enabled == 0 && a.show_serial == 1 && a.cfw_version[0] == 0);
+    const char *t7 = "hold = maybe\nline1 = \xD0\x9F\n";
+    bsnx_info_defaults(&a);
+    f = fmemopen((void *)t7, strlen(t7), "r");
+    p = bsnx_config_apply(f, &a, out, sizeof out, log, sizeof log); fclose(f);
+    assert(p == 2 && a.hold_enabled == 1 && a.extra[0][0] == 0);
+    /* 7. Our own picture is recognised, a foreign one is not */
+    static uint32_t fb[BSNX_W * BSNX_H];
+    f = fopen("own.bmp", "wb"); assert(f && !bsnx_write_bootlogo_bmp(f, fb)); fclose(f);
+    assert(bsnx_is_own_bmp("own.bmp"));
+    f = fopen("own.bmp", "wb"); fputs("BM, some other picture", f); fclose(f);
+    assert(!bsnx_is_own_bmp("own.bmp") && !bsnx_is_own_bmp("missing.bmp"));
+    remove("own.bmp");
     puts("config_test OK");
     return 0;
 }

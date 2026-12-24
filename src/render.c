@@ -212,6 +212,7 @@ int bsnx_write_bootlogo_bmp(FILE *f, const uint32_t *fb) {
     uint32_t pix = (uint32_t)OW * OH * 4;
     hdr[0] = 'B'; hdr[1] = 'M';
     put32(hdr + 2, 54 + pix);
+    memcpy(hdr + 6, "BSNX", 4);                   /* reserved bytes: marks a picture made by this app */
     put32(hdr + 10, 54);                          /* pixel data offset */
     put32(hdr + 14, 40);                          /* BITMAPINFOHEADER */
     put32(hdr + 18, OW);
@@ -236,4 +237,13 @@ int bsnx_write_bootlogo_bmp(FILE *f, const uint32_t *fb) {
         if (fwrite(row, 1, sizeof row, f) != sizeof row) return -1;
     }
     return 0;
+}
+
+int bsnx_is_own_bmp(const char *path) {
+    unsigned char h[10];
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    int own = fread(h, 1, sizeof h, f) == sizeof h && !memcmp(h, "BM", 2) && !memcmp(h + 6, "BSNX", 4);
+    fclose(f);
+    return own;
 }

@@ -21,7 +21,7 @@
 #define DEFAULT_OUT  "sdmc:/bootloader/bootlogo.bmp"
 
 #ifndef BSNX_VERSION            /* set from APP_VERSION in the Makefile */
-#define BSNX_VERSION "1.0.0"
+#define BSNX_VERSION "1.0.1"
 #endif
 
 static uint32_t g_fb[BSNX_W * BSNX_H];   /* 3.5 MB, lives in .bss */
@@ -261,7 +261,7 @@ static int generate(const bsnx_info *info, const char *out, char *msg, size_t ms
     if (fclose(f) != 0) rc = -1;
     if (rc) { remove(tmp); snprintf(msg, msz, "write failed (SD full or write-protected?)"); return -1; }
 
-    if (file_exists(out) && !file_exists(bak)) {
+    if (file_exists(out) && !file_exists(bak) && !bsnx_is_own_bmp(out)) {
         if (rename(out, bak) != 0) { remove(tmp); snprintf(msg, msz, "could not back up the old file"); return -1; }
     }
     /* FAT cannot rename over an existing file: park the current one, put the new one in place, drop the parked copy */
@@ -310,7 +310,7 @@ int main(int argc, char **argv) {
         if (made_default) printf("Created default config: %s\n", CONFIG_PATH);
         else if (!cf)     printf("Could not read %s\n", CONFIG_PATH);
         if (problems)     printf("Config problems:\n%s\n", log);
-        printf("\nhekate: Options > Auto Boot > emuMMC, Boot time delay = 3 (otherwise the logo only flashes).\n");
+        printf("\nhekate: Options > Auto Boot > your usual entry, Boot time delay = 3 (otherwise the logo only flashes).\n");
         printf("\n[A] generate bootlogo     [+] exit\n\n%s\n", status);
         consoleUpdate(NULL);
 
