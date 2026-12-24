@@ -21,13 +21,17 @@ void hol_defaults(hol_cfg *c);
 /* 1 = key taken, 0 = not a holiday key, -1 = bad value */
 int  hol_set_key(hol_cfg *c, const char *key, const char *value);
 int  hol_parse_bool(const char *v);             /* 1, 0 or -1 */
+/* Returns today's season. If Halloween and New Year ranges overlap, New Year takes precedence. */
 int  hol_season(const hol_cfg *c, int month, int day);
-/* The year shown on the New Year picture: the coming one in December, the current one in January. */
+/* The year shown on the New Year picture: the coming one in July-Dec, the current one in Jan-June. */
 int  hol_newyear_year(int year, int month);
 
 /* Reads one line. 0 = end of file, 1 = ok, 2 = longer than the buffer (the rest is skipped). */
 int  hol_read_line(FILE *f, char *line, size_t n);
-/* Splits "key = value   (hint)" in place. 0 = empty or comment, 1 = key/value, -1 = no '='. */
+/* Splits "key = value" in place; when strip_hint != 0, drops a trailing "  (hint)".
+ * 0 = empty or comment, 1 = key/value, -1 = no '='. */
+int  hol_split_kv(char *line, char **key, char **value, int strip_hint);
+/* Convenience wrapper with strip_hint = 1 (matches the shipped template comments). */
 int  hol_split_line(char *line, char **key, char **value);
 /* Reads only what the module needs: holiday keys and output. */
 void hol_load_config(const char *config_path, hol_cfg *c, char *out_path, size_t out_sz);

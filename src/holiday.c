@@ -15,11 +15,29 @@ int hol_parse_bool(const char *v) {
     return -1;
 }
 
-/* "MM-DD..MM-DD" */
+/* Parses 1 or 2 ASCII digits without allowing leading whitespace or signs. */
+static const char *parse_2d(const char *p, int *out) {
+    if (!isdigit((unsigned char)p[0])) return NULL;
+    int v = p[0] - '0';
+    p++;
+    if (isdigit((unsigned char)p[0])) { v = v * 10 + (p[0] - '0'); p++; }
+    *out = v;
+    return p;
+}
+
+/* Strict "MM-DD..MM-DD" (also allows single-digit M/D, rejects whitespace/signs/garbage). */
 static int parse_range(const char *v, int *from, int *to) {
     static const int DAYS[12] = { 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
-    int m1, d1, m2, d2; char tail;
-    if (sscanf(v, "%2d-%2d..%2d-%2d%c", &m1, &d1, &m2, &d2, &tail) != 4) return -1;
+    int m1, d1, m2, d2;
+    const char *p = parse_2d(v, &m1);
+    if (!p || *p++ != '-') return -1;
+    p = parse_2d(p, &d1);
+    if (!p || p[0] != '.' || p[1] != '.') return -1;
+    p += 2;
+    p = parse_2d(p, &m2);
+    if (!p || *p++ != '-') return -1;
+    p = parse_2d(p, &d2);
+    if (!p || *p != '\0') return -1;
     if (m1 < 1 || m1 > 12 || m2 < 1 || m2 > 12 || d1 < 1 || d1 > DAYS[m1 - 1] || d2 < 1 || d2 > DAYS[m2 - 1]) return -1;
     *from = m1 * 100 + d1; *to = m2 * 100 + d2;
     return 0;
@@ -50,9 +68,10 @@ int hol_season(const hol_cfg *c, int month, int day) {
 int hol_newyear_year(int year, int month) { return month >= 7 ? year + 1 : year; }
 
 int hol_read_line(FILE *f, char *line, size_t n) {
+    if (!f || !line || n < 2) return 0;
     if (!fgets(line, (int)n, f)) return 0;
     size_t len = strlen(line);
-    if (len + 1 < n || line[len - 1] == '\n') return 1;
+    if (len + 1 < n || (len > 0 && line[len - 1] == '\n')) return 1;
     int c = fgetc(f);
     if (c == EOF || c == '\n') return 1;        /* fitted exactly */
     while (c != EOF && c != '\n') c = fgetc(f);
@@ -66,7 +85,7 @@ static char *trim(char *s) {
     return s;
 }
 
-int hol_split_line(char *line, char **key, char **value) {
+int hol_split_kv(char *line, char **key, char **value, int strip_hint) {
     if (!strncmp(line, "\xEF\xBB\xBF", 3)) line += 3;      /* UTF-8 BOM added by some editors */
     char *s = trim(line);
     *key = s; *value = s;
@@ -75,29 +94,41 @@ int hol_split_line(char *line, char **key, char **value) {
     if (!eq) return -1;
     *eq = 0;
     char *k = trim(s), *v = trim(eq + 1);
-    /* allow a trailing "(...)" hint copied from the template, e.g. "on boot     (on boot | now)" */
-    char *hint = strstr(v, "  (");
-    if (hint) { *hint = 0; v = trim(v); }
+    if (strip_hint) {
+        /* allow a trailing "(...)" hint copied from the template, e.g. "on boot     (on boot | now)" */
+        char *hint = strstr(v, "  (");
+        if (hint) { *hint = 0; v = trim(v); }
+    }
     *key = k; *value = v;
     return 1;
 }
 
+int hol_split_line(char *line, char **key, char **value) {
+    return hol_split_kv(line, key, value, 1);
+}
+
 void hol_load_config(const char *config_path, hol_cfg *c, char *out_path, size_t out_sz) {
     hol_defaults(c);
-    snprintf(out_path, out_sz, "%s", BSNX_DEFAULT_OUT);
+    if (out_sz) snprintf(out_path, out_sz, "%s", BSNX_DEFAULT_OUT);
     FILE *f = fopen(config_path, "r");
     if (!f) return;
     char line[256], *k, *v;
     int r;
     while ((r = hol_read_line(f, line, sizeof line)) != 0) {
-        if (r != 1 || hol_split_line(line, &k, &v) != 1) continue;
-        if (!strcmp(k, "output")) snprintf(out_path, out_sz, "%s", v);
-        else hol_set_key(c, k, v);
+        if (r != 1 || hol_split_kv(line, &k, &v, 0) != 1) continue;
+        if (!strcmp(k, "output")) {
+            if (v[0] && out_sz) snprintf(out_path, out_sz, "%s", v);
+        } else {
+            char *hint = strstr(v, "  (");
+            if (hint) { *hint = 0; v = trim(v); }
+            hol_set_key(c, k, v);
+        }
     }
     fclose(f);
 }
 
 void hol_picture_path(char *out, size_t n, const char *dir, int season, int newyear_year) {
+    if (!n) return;
     if (season == HOL_NEWYEAR)        snprintf(out, n, "%s/newyear-%d.bmp", dir, newyear_year);
     else if (season == HOL_HALLOWEEN) snprintf(out, n, "%s/halloween.bmp", dir);
     else                              snprintf(out, n, "%s/normal.bmp", dir);
@@ -106,6 +137,7 @@ void hol_picture_path(char *out, size_t n, const char *dir, int season, int newy
 const char *hol_apply(const hol_cfg *c, int year, int month, int day, const char *auto_dir, const char *out_path) {
     char src[300];
     if (!c->enabled) return "holidays are off";
+    if (!out_path || !out_path[0]) return "invalid output path";
     hol_picture_path(src, sizeof src, auto_dir, hol_season(c, month, day), hol_newyear_year(year, month));
     if (!bsnx_file_exists(src)) hol_picture_path(src, sizeof src, auto_dir, HOL_NONE, 0);
     if (!bsnx_file_exists(src)) return "no ready pictures, open the app and press A";

@@ -2,6 +2,7 @@ name: Build NRO
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:      # also lets you press "Run workflow" by hand
 
@@ -12,7 +13,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Run tests
         run: |
-          make -f Makefile.host config_test holiday_test bsnx_cli
+          make -f Makefile.host config_test holiday_test bsnx_cli ui_check
           ./config_test
           ./holiday_test
           python3 -m pip install --break-system-packages pillow
@@ -24,10 +25,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The devkitpro/devkita64 image already ships libnx; this is only a safety net and must not break the build.
+      # The devkitpro/devkita64 image already ships libnx; only install if missing.
       - name: Make sure libnx is installed
         continue-on-error: true
-        run: dkp-pacman -Sy --noconfirm --needed switch-dev
+        run: |
+          if [ ! -f "$DEVKITPRO/libnx/switch_rules" ]; then
+            dkp-pacman -Sy --noconfirm --needed switch-dev
+          fi
 
       - name: Build
         run: make

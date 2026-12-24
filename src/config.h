@@ -4,6 +4,11 @@
 #include <stdio.h>
 #include <stddef.h>
 
+typedef struct {
+    const char *key;
+    const char *value;
+} bsnx_config_kv;
+
 /* Reads "key=value" lines (# or ; start a comment) and applies them on top of *info.
  * Keys: cfw name holder year version product cpu logo hold hold_key hold_timing bootloader
  *       memory firmware emmc sd secondary_master secondary_slave show_serial board_line
@@ -15,6 +20,9 @@ int bsnx_config_apply(FILE *f, bsnx_info *info, char *out_path, size_t out_path_
 
 /* Saves one setting into the file. Returns 0 on success. */
 int bsnx_config_set(const char *path, const char *key, const char *value);
+
+/* Atomically saves multiple settings in a single read/write/replace pass. Returns 0 on success. */
+int bsnx_config_set_many(const char *path, const bsnx_config_kv *pairs, size_t count);
 
 /* Text of the default config.ini that the app writes on first start. */
 extern const char BSNX_DEFAULT_CONFIG[];

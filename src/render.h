@@ -1,5 +1,5 @@
 /*
- * BGH : pure-C renderer (no libnx / no libc beyond stdio+string).
+ * BGH : pure-C renderer (no libnx / no libc beyond stdio+string+stdlib).
  * C port of the bootscreennx web generator (KnivezOfficial/bootscreennx, MIT):
  * draws the same "old school BIOS" screen as its assets/js/core.js and writes it
  * as a Hekate bootlogo (32-bit BMP, rotated 90 deg CCW).
@@ -78,5 +78,5 @@ void bsnx_compose_lines(bsnx_info *i);
 void bsnx_render(const bsnx_info *info, uint32_t *fb);
 
 /* Write fb as Hekate bootlogo: rotated 90 deg CCW (=> 720x1280), 32-bit BGRA, bottom-up, 54-byte header.
- * Streams row by row, needs only a 2.8 KB scratch buffer. Returns 0 on success. */
+ * Uses a 45 KB tiled strip buffer when available (falls back to 2.8 KB stack row). Returns 0 on success. */
 int  bsnx_write_bootlogo_bmp(FILE *f, const uint32_t *fb);

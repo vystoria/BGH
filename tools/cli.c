@@ -4,7 +4,16 @@
 #include "../src/render.h"
 #include <stdlib.h>
 #include <string.h>
+
 static uint32_t fb[BSNX_W * BSNX_H];
+static uint8_t rgba_row[BSNX_W * 4];
+
+static void sset(char *dst, size_t n, const char *src) {
+    if (!n) return;
+    strncpy(dst, src, n - 1);
+    dst[n - 1] = 0;
+}
+
 int main(int argc, char **argv) {
     bsnx_info in; bsnx_info_defaults(&in);
     const char *rgba = 0, *bmp = 0;
@@ -12,7 +21,7 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[a], "--rgba") && a + 1 < argc) { rgba = argv[++a]; continue; }
         if (!strcmp(argv[a], "--bmp")  && a + 1 < argc) { bmp  = argv[++a]; continue; }
         char *eq = strchr(argv[a], '='); if (!eq) return 2; *eq = 0; const char *k = argv[a], *v = eq + 1;
-        #define S(field) strncpy(in.field, v, sizeof in.field - 1)
+        #define S(field) sset(in.field, sizeof in.field, v)
         if      (!strcmp(k, "cfw"))        { if (bsnx_apply_cfw_preset(&in, v)) return 3; }
         else if (!strcmp(k, "firmware"))   S(firmware);
         else if (!strcmp(k, "emmc"))       S(emmc);
@@ -47,11 +56,34 @@ int main(int argc, char **argv) {
         else if (!strcmp(k, "serial"))     { S(serial); in.show_serial = 1; }
         else if (!strcmp(k, "line1"))      S(extra[0]);
         else if (!strcmp(k, "line2"))      S(extra[1]);
+        else if (!strcmp(k, "line3"))      S(extra[2]);
+        else if (!strcmp(k, "line4"))      S(extra[3]);
         else return 4;
     }
     bsnx_compose_lines(&in);
     bsnx_render(&in, fb);
-    if (rgba) { FILE *f = fopen(rgba, "wb"); for (int i = 0; i < BSNX_W * BSNX_H; i++) { uint32_t c = fb[i]; uint8_t p[4] = { c >> 16, c >> 8, c, 255 }; fwrite(p, 1, 4, f); } fclose(f); }
-    if (bmp)  { FILE *f = fopen(bmp, "wb"); if (bsnx_write_bootlogo_bmp(f, fb)) return 5; fclose(f); }
+    if (rgba) {
+        FILE *f = fopen(rgba, "wb");
+        if (!f) return 5;
+        int bad = 0;
+        for (int y = 0; y < BSNX_H; y++) {
+            const uint32_t *src = &fb[(size_t)y * BSNX_W];
+            for (int x = 0; x < BSNX_W; x++) {
+                uint32_t c = src[x];
+                rgba_row[x * 4 + 0] = (uint8_t)(c >> 16);
+                rgba_row[x * 4 + 1] = (uint8_t)(c >> 8);
+                rgba_row[x * 4 + 2] = (uint8_t)c;
+                rgba_row[x * 4 + 3] = 255;
+            }
+            if (fwrite(rgba_row, 1, sizeof rgba_row, f) != sizeof rgba_row) { bad = 1; break; }
+        }
+        if (fclose(f) != 0 || bad) return 5;
+    }
+    if (bmp) {
+        FILE *f = fopen(bmp, "wb");
+        if (!f) return 5;
+        int rc = bsnx_write_bootlogo_bmp(f, fb);
+        if (fclose(f) != 0 || rc) return 5;
+    }
     return 0;
 }

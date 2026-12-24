@@ -6,14 +6,21 @@
 #include <string.h>
 
 #define VGA_LIGHT_GRAY 0xFFAAAAAAu   /* text attribute 07h on a real VGA card */
-static uint32_t g_base = VGA_LIGHT_GRAY;
-static int g_vga_logo = 1;
-static int g_cut_x = 0;              /* 0 = no limit; else text at y >= 496 stops before this column */
-#define WHITE 0xFFFFFFFFu
-#define BLACK 0xFF000000u
+#define WHITE          0xFFFFFFFFu
+#define BLACK          0xFF000000u
+
+typedef struct {
+    uint32_t base;
+    int vga_logo;
+    int cut_x;                       /* 0 = no limit; else text at y >= 496 stops before this column */
+} render_ctx;
 
 /* ---------- little helpers ---------- */
-static void sset(char *dst, size_t n, const char *src) { strncpy(dst, src, n - 1); dst[n - 1] = 0; }
+static void sset(char *dst, size_t n, const char *src) {
+    if (!dst || !n) return;
+    strncpy(dst, src, n - 1);
+    dst[n - 1] = 0;
+}
 
 void bsnx_info_defaults(bsnx_info *i) {
     memset(i, 0, sizeof *i);
@@ -42,7 +49,7 @@ void bsnx_info_defaults(bsnx_info *i) {
 
 void bsnx_compose_lines(bsnx_info *i) {
     int mm, dd, yy;
-    if (!i->newyear_year && sscanf(i->build_date, "%d/%d/%d", &mm, &dd, &yy) == 3)
+    if (!i->newyear_year && sscanf(i->build_date, "%d/%d/%d", &mm, &dd, &yy) == 3 && mm >= 1 && mm <= 12)
         i->newyear_year = hol_newyear_year(2000 + yy, mm);
     if (!i->board_line_set) {
         if (i->model_code[0]) snprintf(i->board_line, sizeof i->board_line, "Nintendo %s BIOS Revision %s", i->model_code, i->firmware);
@@ -58,7 +65,9 @@ void bsnx_compose_lines(bsnx_info *i) {
             size_t n = 0;
             for (int k = 0; k < 4; k++) {
                 if (!parts[k][0]) continue;
-                n += snprintf(i->bios_id + n, sizeof i->bios_id - n, "%s%s", n ? "-" : "", parts[k]);
+                int w = snprintf(i->bios_id + n, sizeof i->bios_id - n, "%s%s", n ? "-" : "", parts[k]);
+                if (w < 0) break;
+                n += (size_t)w;
                 if (n >= sizeof i->bios_id) { n = sizeof i->bios_id - 1; break; }
             }
             snprintf(i->bios_id + n, sizeof i->bios_id - n, "-00");
@@ -98,8 +107,11 @@ static void apply_monitor(uint32_t *fb, int monitor) {
     const uint8_t *t = TINT[monitor];
     for (int i = 0; i < BSNX_W * BSNX_H; i++) {
         uint32_t c = fb[i];
-        uint32_t y = (30 * ((c >> 16) & 255) + 59 * ((c >> 8) & 255) + 11 * (c & 255) + 50) / 100;
-        fb[i] = 0xFF000000u | (y * t[0] + 127) / 255 << 16 | (y * t[1] + 127) / 255 << 8 | (y * t[2] + 127) / 255;
+        uint32_t y = (30u * ((c >> 16) & 255u) + 59u * ((c >> 8) & 255u) + 11u * (c & 255u) + 50u) / 100u;
+        uint32_t r = (y * t[0] + 127u) / 255u;
+        uint32_t g = (y * t[1] + 127u) / 255u;
+        uint32_t b = (y * t[2] + 127u) / 255u;
+        fb[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
     }
 }
 
@@ -128,33 +140,58 @@ int bsnx_logo_from_name(const char *n) {
 
 /* ---------- drawing primitives (mirror of the canvas calls in core.js) ---------- */
 static void fill_rect(uint32_t *fb, int x, int y, int w, int h, uint32_t c) {
-    for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++)
-        if (i >= 0 && i < BSNX_W && j >= 0 && j < BSNX_H) fb[j * BSNX_W + i] = c;
+    int x0 = x < 0 ? 0 : x;
+    int y0 = y < 0 ? 0 : y;
+    int x1 = x + w > BSNX_W ? BSNX_W : x + w;
+    int y1 = y + h > BSNX_H ? BSNX_H : y + h;
+    if (x0 >= x1 || y0 >= y1) return;
+    int rw = x1 - x0;
+    for (int j = y0; j < y1; j++) {
+        uint32_t *row = &fb[(size_t)j * BSNX_W + x0];
+        for (int i = 0; i < rw; i++) row[i] = c;
+    }
 }
 
 /* ctx.drawImage(sheet, sx,sy,sw,sh, dx,dy,dw,dh) with imageSmoothingEnabled=false:
  * nearest neighbour, sampling at the centre of each destination pixel. When that centre lands exactly
  * on a source pixel border, Chromium (float maths) picks the lower pixel - hence (num-1)/den, not num/den. */
-static void draw_sprite(uint32_t *fb, int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh) {
-    for (int j = 0; j < dh; j++) {
+static void draw_sprite(const render_ctx *ctx, uint32_t *fb, int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh) {
+    int i0 = dx < 0 ? -dx : 0;
+    int j0 = dy < 0 ? -dy : 0;
+    int i1 = dx + dw > BSNX_W ? BSNX_W - dx : dw;
+    int j1 = dy + dh > BSNX_H ? BSNX_H - dy : dh;
+    if (i0 >= i1 || j0 >= j1 || dw <= 0 || dh <= 0) return;
+
+    /* precompute source X column once instead of dividing per row */
+    uint16_t scol_buf[320];
+    int use_lut = (dw <= (int)(sizeof scol_buf / sizeof scol_buf[0]));
+    if (use_lut) {
+        for (int i = i0; i < i1; i++)
+            scol_buf[i] = (uint16_t)(sx + (int)(((2L * i + 1) * sw - 1) / (2L * dw)));
+    }
+
+    for (int j = j0; j < j1; j++) {
         int srow = sy + (int)(((2L * j + 1) * sh - 1) / (2L * dh));
-        for (int i = 0; i < dw; i++) {
-            int scol = sx + (int)(((2L * i + 1) * sw - 1) / (2L * dw));
-            const uint8_t *p = &SPRITES_RGBA[((size_t)srow * SPRITES_W + scol) * 4];
+        const uint8_t *src_row = &SPRITES_RGBA[(size_t)srow * SPRITES_W * 4];
+        uint32_t *dst_row = &fb[(size_t)(dy + j) * BSNX_W + dx];
+        for (int i = i0; i < i1; i++) {
+            int scol = use_lut ? scol_buf[i] : (sx + (int)(((2L * i + 1) * sw - 1) / (2L * dw)));
+            const uint8_t *p = &src_row[(size_t)scol * 4];
             uint32_t a = p[3], r = p[0], g = p[1], b = p[2];
-            if (g_vga_logo) {   /* the logos use pure 8-bit primaries; a VGA text-mode screen only has the bright 16-colour versions */
+            if (ctx->vga_logo) {   /* the logos use pure 8-bit primaries; a VGA text-mode screen only has the bright 16-colour versions */
                 if      (r == 0x00 && g == 0x00 && b == 0xFF) { r = 0x55; g = 0x55; b = 0xFF; }   /* bright blue   (09h) */
                 else if (r == 0xFF && g == 0xFF && b == 0x00) { r = 0xFF; g = 0xFF; b = 0x55; }   /* bright yellow (0Eh) */
                 else if (r == 0x00 && g == 0xFF && b == 0x00) { r = 0x55; g = 0xFF; b = 0x55; }   /* bright green  (0Ah) */
             }
-            int X = dx + i, Y = dy + j;
-            if (X < 0 || X >= BSNX_W || Y < 0 || Y >= BSNX_H) continue;
-            uint32_t *d = &fb[Y * BSNX_W + X];
-            if (a == 255) { *d = 0xFF000000u | r << 16 | g << 8 | b; }
-            else if (a) { /* source-over (only matters if the sheet ever gets transparency) */
-                uint32_t dr = (*d >> 16) & 255, dg = (*d >> 8) & 255, db = *d & 255;
-                dr = (r * a + dr * (255 - a) + 127) / 255; dg = (g * a + dg * (255 - a) + 127) / 255; db = (b * a + db * (255 - a) + 127) / 255;
-                *d = 0xFF000000u | dr << 16 | dg << 8 | db;
+            if (a == 255) {
+                dst_row[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
+            } else if (a) { /* source-over (only matters if the sheet ever gets transparency) */
+                uint32_t dv = dst_row[i];
+                uint32_t dr = (dv >> 16) & 255u, dg = (dv >> 8) & 255u, db = dv & 255u;
+                dr = (r * a + dr * (255u - a) + 127u) / 255u;
+                dg = (g * a + dg * (255u - a) + 127u) / 255u;
+                db = (b * a + db * (255u - a) + 127u) / 255u;
+                dst_row[i] = 0xFF000000u | (dr << 16) | (dg << 8) | db;
             }
         }
     }
@@ -162,32 +199,45 @@ static void draw_sprite(uint32_t *fb, int sx, int sy, int sw, int sh, int dx, in
 
 /* One glyph at 32px = every font pixel becomes 2x2. Glyph box is 9x16 font pixels -> 18x32 px, top-aligned at y. */
 static void draw_glyph(uint32_t *fb, int x, int y, unsigned char ch, uint32_t color) {
+    if (x >= BSNX_W || y >= BSNX_H || x + 18 <= 0 || y + 32 <= 0) return;
+    int fast = (x >= 0 && y >= 0 && x + 18 <= BSNX_W && y + 32 <= BSNX_H);
     for (int row = 0; row < 16; row++) {
         uint16_t bits = FONT437[ch][row];
         if (!bits) continue;
-        for (int col = 0; col < 9; col++) {
-            if (!(bits & (0x100 >> col))) continue;
-            fill_rect(fb, x + col * 2, y + row * 2, 2, 2, color);
+        if (fast) {
+            uint32_t *r0 = &fb[(size_t)(y + row * 2) * BSNX_W + x];
+            uint32_t *r1 = r0 + BSNX_W;
+            for (int col = 0; col < 9; col++) {
+                if (!(bits & (0x100u >> col))) continue;
+                r0[col * 2] = color; r0[col * 2 + 1] = color;
+                r1[col * 2] = color; r1[col * 2 + 1] = color;
+            }
+        } else {
+            for (int col = 0; col < 9; col++) {
+                if (!(bits & (0x100u >> col))) continue;
+                fill_rect(fb, x + col * 2, y + row * 2, 2, 2, color);
+            }
         }
     }
 }
 
 /* Mirror of drawText() in core.js: 16 px per character, '_' flips white<->base colour and takes no space. */
-static void draw_text(uint32_t *fb, const char *text, int x, int y) {
-    uint32_t base = g_base, cur = g_base;
+static void draw_text(const render_ctx *ctx, uint32_t *fb, const char *text, int x, int y) {
+    uint32_t base = ctx->base, cur = ctx->base;
     int pos = 0;
     for (const unsigned char *p = (const unsigned char *)text; *p; p++) {
         if (*p == '_') { cur = (cur == WHITE) ? base : WHITE; continue; }
-        if (g_cut_x && y >= 496 && x + pos * 16 + 18 > g_cut_x) break;
+        if (ctx->cut_x && y >= 496 && x + pos * 16 + 18 > ctx->cut_x) break;
+        if (x + pos * 16 >= BSNX_W) break;
         draw_glyph(fb, x + pos * 16, y, *p, cur);
         pos++;
     }
 }
 
-static void draw_textf(uint32_t *fb, int x, int y, const char *a, const char *b, const char *c) {
+static void draw_textf(const render_ctx *ctx, uint32_t *fb, int x, int y, const char *a, const char *b, const char *c) {
     char line[160];
     snprintf(line, sizeof line, "%s%s%s", a, b, c);
-    draw_text(fb, line, x, y);
+    draw_text(ctx, fb, line, x, y);
 }
 
 /* ---------- colour themes and holiday pictures ---------- */
@@ -212,9 +262,13 @@ static void apply_theme(uint32_t *fb, const bsnx_info *in) {
 /* art is painted on empty background only, so it never covers the text */
 static void draw_art(uint32_t *fb, const holiday_run *runs, size_t n, const uint32_t *palette) {
     for (size_t k = 0; k < n; k++) {
+        if (runs[k].y >= BSNX_H || runs[k].x >= BSNX_W) continue;
+        int len = runs[k].len;
+        if (runs[k].x + len > BSNX_W) len = BSNX_W - runs[k].x;
         uint32_t *d = &fb[(size_t)runs[k].y * BSNX_W + runs[k].x];
-        for (int i = 0; i < runs[k].len; i++)
-            if (d[i] == BLACK) d[i] = palette[runs[k].color];
+        uint32_t col = palette[runs[k].color];
+        for (int i = 0; i < len; i++)
+            if (d[i] == BLACK) d[i] = col;
     }
 }
 
@@ -236,44 +290,47 @@ static void draw_year(uint32_t *fb, int year) {
 /* ---------- the screen ---------- */
 void bsnx_render(const bsnx_info *in, uint32_t *fb) {
     char line[200];
-    g_base = in->text_color ? in->text_color : VGA_LIGHT_GRAY;
-    g_vga_logo = in->vga_logo;
-    fill_rect(fb, 0, 0, BSNX_W, BSNX_H, BLACK);
     int holiday = in->monitor == BSNX_MONITOR_HALLOWEEN || in->monitor == BSNX_MONITOR_NEWYEAR;
-    g_cut_x = holiday ? BSNX_ART_X : 0;
+    render_ctx ctx = {
+        .base = in->text_color ? in->text_color : VGA_LIGHT_GRAY,
+        .vga_logo = in->vga_logo,
+        .cut_x = holiday ? BSNX_ART_X : 0,
+    };
 
-    draw_sprite(fb, 40, 10, 21, 29, 8, 16, 42, 58);               /* little blue man */
+    fill_rect(fb, 0, 0, BSNX_W, BSNX_H, BLACK);
+
+    draw_sprite(&ctx, fb, 40, 10, 21, 29, 8, 16, 42, 58);          /* little blue man */
     switch (holiday ? BSNX_LOGO_NONE : in->side_logo) {   /* the holiday picture takes the logo's place */
         case BSNX_LOGO_ENERGY_STAR:
-            draw_sprite(fb, 0, 0, 133, 84, 966, 16, 266, 168);
+            draw_sprite(&ctx, fb, 0, 0, 133, 84, 966, 16, 266, 168);
             fill_rect(fb, 1040, 36, 50, 60, BLACK);                /* hide the blue man inside the logo */
             break;
         case BSNX_LOGO_ENERGY_STAR_ATMOSPHERE:
-            draw_sprite(fb, 0, 84, 133, 84, 966, 16, 266, 168);
+            draw_sprite(&ctx, fb, 0, 84, 133, 84, 966, 16, 266, 168);
             break;
         case BSNX_LOGO_ATMOSPHERE:
-            draw_sprite(fb, 30, 168, 101, 84, 1100, 16, 151, 134);
+            draw_sprite(&ctx, fb, 30, 168, 101, 84, 1100, 16, 151, 134);
             break;
         default: break;
     }
 
     if (in->cfw_version[0]) snprintf(line, sizeof line, "%s %s", in->cfw_name, in->cfw_version);
     else                    snprintf(line, sizeof line, "%s", in->cfw_name);
-    draw_text(fb, line, 64, 16);
+    draw_text(&ctx, fb, line, 64, 16);
     snprintf(line, sizeof line, "Copyright (C) %s, %s", in->copyright_year, in->copyright_holder);
-    draw_text(fb, line, 64, 48);
-    if (in->board_line[0]) draw_text(fb, in->board_line, 32, 96);
+    draw_text(&ctx, fb, line, 64, 48);
+    if (in->board_line[0]) draw_text(&ctx, fb, in->board_line, 32, 96);
 
     snprintf(line, sizeof line, "%s (ver %s)", in->product, in->firmware);
-    draw_text (fb, line, 32, 160);
-    draw_textf(fb, 32, 224, "Main Processor    :   ", in->cpu, "");
-    draw_textf(fb, 32, 256, "Memory Test       :   ", in->memory_test, "");
+    draw_text (&ctx, fb, line, 32, 160);
+    draw_textf(&ctx, fb, 32, 224, "Main Processor    :   ", in->cpu, "");
+    draw_textf(&ctx, fb, 32, 256, "Memory Test       :   ", in->memory_test, "");
 
-    draw_text (fb, "Plug and Play BIOS Extension, v1.0A", 32, 320);
-    draw_textf(fb, 64, 352, "Detecting Primary Master      ... ", in->emmc, " Internal Storage");
-    draw_textf(fb, 64, 384, "Detecting Primary Slave       ... ", in->sd,   " SD Card");
-    draw_textf(fb, 64, 416, "Detecting Secondary Master    ... ", in->secondary_master, "");
-    draw_textf(fb, 64, 448, "Detecting Secondary Slave     ... ", in->secondary_slave, "");
+    draw_text (&ctx, fb, "Plug and Play BIOS Extension, v1.0A", 32, 320);
+    draw_textf(&ctx, fb, 64, 352, "Detecting Primary Master      ... ", in->emmc, " Internal Storage");
+    draw_textf(&ctx, fb, 64, 384, "Detecting Primary Slave       ... ", in->sd,   " SD Card");
+    draw_textf(&ctx, fb, 64, 416, "Detecting Secondary Master    ... ", in->secondary_master, "");
+    draw_textf(&ctx, fb, 64, 448, "Detecting Secondary Slave     ... ", in->secondary_slave, "");
 
     {   /* optional extra lines: serial number, then the free lines from config */
         int y = 512;
@@ -281,20 +338,20 @@ void bsnx_render(const bsnx_info *in, uint32_t *fb) {
                   : (in->hold_enabled || in->bios_id[0]) ? BSNX_H - 40
                   : BSNX_H;
         if (in->show_serial && in->serial[0] && y + 32 <= max_y) {
-            draw_textf(fb, 32, y, "Serial Number     :   ", in->serial, "");
+            draw_textf(&ctx, fb, 32, y, "Serial Number     :   ", in->serial, "");
             y += 32;
         }
         for (int k = 0; k < 4; k++) {
-            if (in->extra[k][0] && y + 32 <= max_y) { draw_text(fb, in->extra[k], 32, y); y += 32; }
+            if (in->extra[k][0] && y + 32 <= max_y) { draw_text(&ctx, fb, in->extra[k], 32, y); y += 32; }
         }
     }
 
     /* bottom: Hold line (at y=680 like the web tool; one row higher when the Award-style ID line is shown below it) */
     if (in->hold_enabled) {
         snprintf(line, sizeof line, "Hold _%s_ %s to enter _%s_.", in->hold_key, in->hold_timing, in->bootloader);
-        draw_text(fb, line, 16, in->bios_id[0] ? BSNX_H - 72 : BSNX_H - 40);
+        draw_text(&ctx, fb, line, 16, in->bios_id[0] ? BSNX_H - 72 : BSNX_H - 40);
     }
-    if (in->bios_id[0]) draw_text(fb, in->bios_id, 16, BSNX_H - 40);
+    if (in->bios_id[0]) draw_text(&ctx, fb, in->bios_id, 16, BSNX_H - 40);
 
     apply_monitor(fb, in->monitor);
     apply_theme(fb, in);
@@ -307,11 +364,15 @@ void bsnx_render(const bsnx_info *in, uint32_t *fb) {
 }
 
 /* ---------- Hekate bootlogo BMP ---------- */
-static void put16(uint8_t *p, uint16_t v) { p[0] = v; p[1] = v >> 8; }
-static void put32(uint8_t *p, uint32_t v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
+static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void put32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
+}
 
 int bsnx_write_bootlogo_bmp(FILE *f, const uint32_t *fb) {
-    enum { OW = BSNX_H, OH = BSNX_W };            /* rotated: 720 wide, 1280 tall */
+    enum { OW = BSNX_H, OH = BSNX_W, STRIP = 16 };  /* rotated: 720 wide, 1280 tall; 16-row cache strip */
+    if (!f || !fb) return -1;
     uint8_t hdr[54] = {0};
     uint32_t pix = (uint32_t)OW * OH * 4;
     hdr[0] = 'B'; hdr[1] = 'M';
@@ -327,18 +388,32 @@ int bsnx_write_bootlogo_bmp(FILE *f, const uint32_t *fb) {
     put32(hdr + 38, 2835); put32(hdr + 42, 2835);
     if (fwrite(hdr, 1, sizeof hdr, f) != sizeof hdr) return -1;
 
-    uint8_t row[OW * 4];
-    /* 90 deg CCW: out(X,Y) = in(x = W-1-Y, y = X). File is bottom-up, so first written row is Y = OH-1. */
-    for (int Y = OH - 1; Y >= 0; Y--) {
-        int x = BSNX_W - 1 - Y;
+    uint8_t row_fallback[OW * 4];
+    uint8_t *strip = (uint8_t *)malloc((size_t)STRIP * OW * 4);
+    uint8_t *buf = strip ? strip : row_fallback;
+    int max_rows = strip ? STRIP : 1;
+    int rc = 0;
+
+    /* 90 deg CCW: out(X,Y) = in(x = W-1-Y, y = X). File is bottom-up, so first written row is Y = OH-1.
+     * Reading `rows` consecutive horizontal pixels from each source row hits one 64-byte cache line
+     * instead of suffering a 5120-byte stride cache miss on every pixel. */
+    for (int Y = OH - 1; Y >= 0; Y -= max_rows) {
+        int rows = (Y + 1 < max_rows) ? (Y + 1) : max_rows;
+        int x0 = BSNX_W - 1 - Y;                  /* leftmost source column for this strip */
         for (int X = 0; X < OW; X++) {
-            uint32_t c = fb[X * BSNX_W + x];
-            row[X * 4 + 0] = c;        /* B */
-            row[X * 4 + 1] = c >> 8;   /* G */
-            row[X * 4 + 2] = c >> 16;  /* R */
-            row[X * 4 + 3] = 0xFF;     /* A */
+            const uint32_t *src = &fb[(size_t)X * BSNX_W + x0];
+            for (int r = 0; r < rows; r++) {
+                uint32_t c = src[r];              /* x = x0 + r corresponds to Y - r */
+                uint8_t *dst = buf + ((size_t)r * OW + X) * 4;
+                dst[0] = (uint8_t)c;              /* B */
+                dst[1] = (uint8_t)(c >> 8);       /* G */
+                dst[2] = (uint8_t)(c >> 16);      /* R */
+                dst[3] = 0xFF;                    /* A */
+            }
         }
-        if (fwrite(row, 1, sizeof row, f) != sizeof row) return -1;
+        size_t bytes = (size_t)rows * OW * 4;
+        if (fwrite(buf, 1, bytes, f) != bytes) { rc = -1; break; }
     }
-    return 0;
+    free(strip);
+    return rc;
 }

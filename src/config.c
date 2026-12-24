@@ -1,6 +1,7 @@
 #include "config.h"
-#include <string.h>
 #include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
 
 const char BSNX_DEFAULT_CONFIG[] =
 "# BGH config. Lines starting with # are ignored. Remove the # to use a line.\n"
@@ -51,27 +52,56 @@ const char BSNX_DEFAULT_CONFIG[] =
 "# output = sdmc:/bootloader/bootlogo.bmp\n";
 
 static void logf_add(char *log, size_t sz, const char *msg, const char *a) {
+    if (!log || !sz) return;
     size_t n = strlen(log);
     if (n + 1 < sz) snprintf(log + n, sz - n, "%s%s\n", msg, a ? a : "");
 }
-static void sset(char *dst, size_t n, const char *src) { strncpy(dst, src, n - 1); dst[n - 1] = 0; }
 
-static int is_ascii(const char *s) {
-    for (; *s; s++) if ((unsigned char)*s >= 0x80) return 0;
+static void sset(char *dst, size_t n, const char *src) {
+    if (!dst || !n) return;
+    strncpy(dst, src, n - 1);
+    dst[n - 1] = 0;
+}
+
+static int is_printable_ascii(const char *s) {
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (c < 0x20 || c >= 0x7F) return 0;
+    }
     return 1;
+}
+
+static char *rtrim(char *s) {
+    size_t len = strlen(s);
+    while (len > 0 && isspace((unsigned char)s[len - 1])) s[--len] = 0;
+    return s;
+}
+
+static int is_free_text_key(const char *k) {
+    return !strcmp(k, "output") || !strcmp(k, "line1") || !strcmp(k, "line2") ||
+           !strcmp(k, "line3") || !strcmp(k, "line4");
 }
 
 int bsnx_config_apply(FILE *f, bsnx_info *in, char *out_path, size_t out_sz, char *log, size_t log_sz) {
     char line[256], *k, *v; int problems = 0, r;
-    if (log_sz) log[0] = 0;
+    if (log && log_sz) log[0] = 0;
+    if (!f || !in) return 0;
     while ((r = hol_read_line(f, line, sizeof line)) != 0) {
-        int kind = hol_split_line(line, &k, &v);
+        int kind = hol_split_kv(line, &k, &v, 0);
         if (kind == 0) continue;                     /* a comment may be as long as it likes */
         if (r == 2) { logf_add(log, log_sz, "line is too long: ", k); problems++; continue; }
         if (kind < 0) { logf_add(log, log_sz, "line without '=': ", k); problems++; continue; }
+        if (!is_free_text_key(k)) {
+            char *hint = strstr(v, "  (");
+            if (hint) { *hint = 0; rtrim(v); }
+        }
         /* "version =   (long hint)" uncommented from the template means an empty value */
         if (!strcmp(k, "version") && v[0] == '(') v = "";
-        if (strcmp(k, "output") && !is_ascii(v)) { logf_add(log, log_sz, "only Latin characters can be drawn: ", k); problems++; continue; }
+        if (strcmp(k, "output") && !is_printable_ascii(v)) {
+            logf_add(log, log_sz, "only printable Latin characters can be drawn: ", k);
+            problems++;
+            continue;
+        }
 
         #define IS(x) (strcmp(k, x) == 0)
         #define SET(field) sset(in->field, sizeof in->field, v)
@@ -109,47 +139,88 @@ int bsnx_config_apply(FILE *f, bsnx_info *in, char *out_path, size_t out_sz, cha
         else if (IS("firmware"))    SET(firmware);
         else if (IS("emmc"))        SET(emmc);
         else if (IS("sd"))          SET(sd);
-        else if (IS("output"))      sset(out_path, out_sz, v);
+        else if (IS("output")) {
+            size_t len = strlen(v);
+            if (!len || v[len - 1] == '/') { logf_add(log, log_sz, "invalid output path: ", v); problems++; }
+            else sset(out_path, out_sz, v);
+        }
         else { logf_add(log, log_sz, "unknown key: ", k); problems++; }
     }
     return problems;
 }
 
-/* Rewrites the file with "key = value": the first active line with this key is replaced,
- * further ones are dropped, and the line is added at the end if there was none. */
-int bsnx_config_set(const char *path, const char *key, const char *value) {
+/* Rewrites the file in a single atomic pass for all given key/value pairs:
+ * the first active line of each key is replaced, duplicates are dropped,
+ * and missing keys are appended at the end. */
+int bsnx_config_set_many(const char *path, const bsnx_config_kv *pairs, size_t count) {
+    if (!path || (!pairs && count)) return -1;
+    if (count == 0) return 0;
+
     char tmp[320], line[256], *k, *v;
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    int w = snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    if (w < 0 || (size_t)w >= sizeof tmp) return -1;
+
+    unsigned char *done = (unsigned char *)calloc(count, 1);
+    if (!done) return -1;
+
     FILE *in = fopen(path, "rb");
-    if (!in) return -1;
+    if (!in) { free(done); return -1; }
     FILE *out = fopen(tmp, "wb");
-    if (!out) { fclose(in); return -1; }
-    int done = 0, c, at_line_start = 1;
+    if (!out) { fclose(in); free(done); return -1; }
+
+    int c, at_line_start = 1;
     for (;;) {
         /* copy line by line without a length limit: only the start of a line is inspected */
         size_t n = 0;
-        while (n + 1 < sizeof line && (c = fgetc(in)) != EOF) { line[n++] = (char)c; if (c == '\n') break; }
+        while (n + 1 < sizeof line && (c = fgetc(in)) != EOF) {
+            line[n++] = (char)c;
+            if (c == '\n') break;
+        }
         if (!n) break;
         line[n] = 0;
         int complete = line[n - 1] == '\n';
+        int matched = 0;
         if (at_line_start) {
             char copy[256];
             memcpy(copy, line, n + 1);
-            if (hol_split_line(copy, &k, &v) == 1 && !strcmp(k, key)) {
-                if (!done) fprintf(out, "%s = %s\n", key, value);
-                done = 1;
-                while (!complete && (c = fgetc(in)) != EOF && c != '\n') {}
-                continue;
+            if (hol_split_kv(copy, &k, &v, 0) == 1) {
+                for (size_t i = 0; i < count; i++) {
+                    if (!strcmp(k, pairs[i].key)) {
+                        if (!done[i]) fprintf(out, "%s = %s\n", pairs[i].key, pairs[i].value);
+                        done[i] = 1;
+                        matched = 1;
+                        break;
+                    }
+                }
             }
+        }
+        if (matched) {
+            while (!complete && (c = fgetc(in)) != EOF && c != '\n') {}
+            at_line_start = 1;
+            continue;
         }
         fwrite(line, 1, n, out);
         at_line_start = complete;
     }
-    if (!done) fprintf(out, "%s%s = %s\n", at_line_start ? "" : "\n", key, value);
+
+    int need_nl = !at_line_start;
+    for (size_t i = 0; i < count; i++) {
+        if (!done[i]) {
+            fprintf(out, "%s%s = %s\n", need_nl ? "\n" : "", pairs[i].key, pairs[i].value);
+            need_nl = 0;
+        }
+    }
+    free(done);
+
     int bad = ferror(in) || ferror(out);
     fclose(in);
     if (fclose(out) != 0) bad = 1;
     if (!bad && bsnx_replace_file(tmp, path) == 0) return 0;
     remove(tmp);
     return -1;
+}
+
+int bsnx_config_set(const char *path, const char *key, const char *value) {
+    bsnx_config_kv kv = { key, value };
+    return bsnx_config_set_many(path, &kv, 1);
 }
