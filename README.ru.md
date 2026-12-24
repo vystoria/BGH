@@ -148,4 +148,4 @@ line2 = Press _DEL_ to enter SETUP
 
 C-порт веб-генератора [bootscreennx](https://github.com/KnivezOfficial/bootscreennx), который работает прямо на консоли. См. [LICENSE](LICENSE) и [THIRD_PARTY.md](THIRD_PARTY.md). Проект не связан с Nintendo.
 
-<p align="center"><img src="docs/vibecoded.jpg" width="480" alt="Absolute vibecoded"></p>
+<p align="center"><img src="docs/vibecoded.jpg" width="300" alt="Absolute vibecoded"></p>

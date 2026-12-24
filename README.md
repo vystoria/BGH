@@ -148,4 +148,4 @@ The holiday drawings are in `art/`. After changing one, run `python3 tools/gen_h
 
 A C port of the [bootscreennx](https://github.com/KnivezOfficial/bootscreennx) web generator that runs on the console itself. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md). Not affiliated with Nintendo.
 
-<p align="center"><img src="docs/vibecoded.jpg" width="480" alt="Absolute vibecoded"></p>
+<p align="center"><img src="docs/vibecoded.jpg" width="300" alt="Absolute vibecoded"></p>
