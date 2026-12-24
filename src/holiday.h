@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdio.h>
 
-#define BSNX_APP_DIR      "sdmc:/config/bootscreen-vga-hekate"
+#define BSNX_APP_DIR      "sdmc:/config/BGH"
 #define BSNX_CONFIG_PATH  BSNX_APP_DIR "/config.ini"
 #define BSNX_AUTO_DIR     BSNX_APP_DIR "/auto"          /* ready-made pictures for the module */
 #define BSNX_DEFAULT_OUT  "sdmc:/bootloader/bootlogo.bmp"

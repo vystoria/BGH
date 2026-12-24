@@ -1,17 +1,17 @@
 <img src="icon.jpg" width="96" alt="">
 
-# bootscreen-vga-hekate
+# BGH
 
 [Русский](README.ru.md)
 
-[![Release](https://img.shields.io/github/v/release/vystoria/bootscreen-vga-hekate)](https://github.com/vystoria/bootscreen-vga-hekate/releases/latest)
-[![License](https://img.shields.io/github/license/vystoria/bootscreen-vga-hekate)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/vystoria/BGH)](https://github.com/vystoria/BGH/releases/latest)
+[![License](https://img.shields.io/github/license/vystoria/BGH)](LICENSE)
 
 Turn your Nintendo Switch boot logo into an old-school BIOS screen with your console’s real specs.
 
 ![BIOS-style boot screen showing Switch specs](preview.png)
 
-## [⬇ Download the latest release](https://github.com/vystoria/bootscreen-vga-hekate/releases/latest)
+## [⬇ Download the latest release](https://github.com/vystoria/BGH/releases/latest)
 
 ## Holiday screens
 
@@ -24,6 +24,11 @@ The big year changes by itself: in December it shows the coming year, in January
 ## Screen styles
 
 ![All eight screen styles](docs/screens.png)
+
+## What’s new in 1.2.0
+
+- The project is now called **BGH**. Settings move to `sd:/config/BGH/` by themselves; you can delete the old `sd:/switch/bootscreen-vga-hekate/` folder.
+- A new BIOS Setup style interface with a preview.
 
 ## What’s new in 1.1.0
 
@@ -48,16 +53,16 @@ The big year changes by itself: in December it shows the coming year, in January
 
 You need a Switch that can already run hekate and homebrew.
 
-1. Download `bootscreen-vga-hekate.nro` from the latest release.
-2. Copy it to `sd:/switch/bootscreen-vga-hekate/`.
-3. Open it from hbmenu. Press **X** to preview (**L/R** change the style, **A** keeps it, **B** goes back), then **A** to save the boot logo. Press **Y** to turn holidays on or off. Run it from emuMMC if you want the emuMMC firmware version.
+1. Download `BGH.nro` from the latest release.
+2. Copy it to `sd:/switch/BGH/`.
+3. Open it from hbmenu. **Up/Down** select a row, **Left/Right** change it, **A** saves, **X** opens the full-screen preview (**B** goes back), **Y** shows the console details, **+** exits. Run it from emuMMC if you want the emuMMC firmware version.
 4. In hekate, open **Options**, set **Auto Boot** to the entry you normally use, and set **Boot time delay** (for example, 3 seconds).
 
 Without the delay the logo only flashes.
 
 ## Holidays
 
-Press **Y** in the app. It saves your everyday picture and the holiday pictures to `sd:/config/bootscreen-vga-hekate/auto/` and installs a small Atmosphère background module. Reboot once to start it.
+Turn **Switch by date** on and press **A**. The app saves your everyday picture and the holiday pictures to `sd:/config/BGH/auto/` and installs a small Atmosphère background module. Reboot once to start it.
 
 On every boot the module checks the console date and puts the matching picture in place, so you don’t need to open the app.
 
@@ -67,13 +72,13 @@ On every boot the module checks the console date and puts the matching picture i
 - New Year pictures are prepared for five years ahead.
 - If you put your own `bootlogo.bmp` there by hand, the module leaves it alone.
 - The holiday art takes the place of the side logo, and long `line1`…`line4` are cut at about 38 characters.
-- What the module did last is written to `sd:/config/bootscreen-vga-hekate/module.log`.
+- What the module did last is written to `sd:/config/BGH/module.log`.
 
-Press **Y** again to turn it off. To remove the module completely, delete `sd:/atmosphere/contents/4200000000B007AE/`. If the console has trouble booting after installing it, delete that folder with the SD card in a PC.
+To turn it off, set **Switch by date** to OFF and press **A**. To remove the module completely, delete `sd:/atmosphere/contents/4200000000B007AE/`. If the console has trouble booting after installing it, delete that folder with the SD card in a PC.
 
 ## Settings
 
-The app creates `sd:/config/bootscreen-vga-hekate/config.ini` on first start. After editing it, start the app again and press **A**.
+The app creates `sd:/config/BGH/config.ini` on first start. After editing it, start the app again and press **A**.
 
 - Use Latin characters only.
 - Put comments on their own lines, starting with `#`.
@@ -105,7 +110,7 @@ line2 = Press _DEL_ to enter SETUP
 | `bios_id` | auto | Bottom ID line. Empty hides it. |
 | `monitor` | `vga` | `vga`, `vga_mono`, `green`, `amber`, `inverse`, `custom`, `halloween`, `newyear` |
 | `color`, `highlight`, `background`, `logo_color` | gray, white, black, gray | Colors for `monitor = custom`: a VGA color name (`light_red`, `brown`, `light_cyan`…) or `#RRGGBB` |
-| `holidays` | `off` | Switch holiday screens by date (`on` or `off`, same as **Y**) |
+| `holidays` | `off` | Switch holiday screens by date (`on` or `off`, same as **Switch by date**) |
 | `halloween_dates` | `10-24..11-01` | `MM-DD..MM-DD`, both days included |
 | `newyear_dates` | `12-20..01-10` | `MM-DD..MM-DD`, may cross New Year |
 | `hold` | `1` | Show the “Hold …” hint (`1` or `0`) |
@@ -142,3 +147,5 @@ The holiday drawings are in `art/`. After changing one, run `python3 tools/gen_h
 ## Credits and license
 
 A C port of the [bootscreennx](https://github.com/KnivezOfficial/bootscreennx) web generator that runs on the console itself. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md). Not affiliated with Nintendo.
+
+<p align="center"><img src="docs/vibecoded.jpg" width="480" alt="Absolute vibecoded"></p>

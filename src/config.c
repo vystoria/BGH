@@ -3,7 +3,7 @@
 #include <ctype.h>
 
 const char BSNX_DEFAULT_CONFIG[] =
-"# bootscreen-vga-hekate config. Lines starting with # are ignored. Remove the # to use a line.\n"
+"# BGH config. Lines starting with # are ignored. Remove the # to use a line.\n"
 "# Firmware version, memory, internal storage and SD size are read from the console automatically.\n"
 "# Put 'cfw' first: it sets the name + copyright text, later lines can still override them.\n"
 "\n"

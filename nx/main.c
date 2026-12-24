@@ -1,5 +1,5 @@
 /*
- * bootscreen-vga-hekate - Switch homebrew (libnx).
+ * BGH - Switch homebrew (libnx).
  * C port of the bootscreennx web generator (KnivezOfficial/bootscreennx, MIT).
  * Reads everything it can from the console (model, firmware, real eMMC / SD size, RAM, Atmosphere version,
  * emuMMC type, clock), renders the old-school BIOS screen and writes it as a Hekate bootlogo.
@@ -17,6 +17,7 @@
 
 #include "render.h"
 #include "config.h"
+#include "ui.h"
 
 #define MODULE_ID    "4200000000B007AE"                 /* must match sysmodule/config.json */
 #define MODULE_DIR   "sdmc:/atmosphere/contents/" MODULE_ID
@@ -24,10 +25,11 @@
 #define NEWYEAR_AHEAD 5                                 /* New Year pictures prepared in advance */
 
 #ifndef BSNX_VERSION            /* set from APP_VERSION in the Makefile */
-#define BSNX_VERSION "1.1.0"
+#define BSNX_VERSION "1.2.0"
 #endif
 
-static uint32_t g_fb[BSNX_W * BSNX_H];   /* 3.5 MB, lives in .bss */
+static uint32_t g_fb[BSNX_W * BSNX_H];   /* picture being written / screen */
+static uint32_t g_scratch[BSNX_W * BSNX_H];   /* preview source */
 
 /* append to the on-screen "detected" report */
 static void rep(char *report, size_t rsz, const char *fmt, ...) {
@@ -291,8 +293,6 @@ static int today(int *year, int *month, int *day) {
     return 1;
 }
 
-static void working(const char *what) { printf("  %s...\n", what); consoleUpdate(NULL); }
-
 /* Puts the right picture on screen. With holidays on it first prepares every picture the module picks from. */
 static void apply(const bsnx_info *base, const char *out, char *msg, size_t msz) {
     int year = 0, month = 0, day = 0, dated = today(&year, &month, &day);
@@ -308,15 +308,12 @@ static void apply(const bsnx_info *base, const char *out, char *msg, size_t msz)
     mkdir(BSNX_AUTO_DIR, 0777);
     char path[300];
     bsnx_info p = pic;
-    working("everyday picture");
     hol_picture_path(path, sizeof path, BSNX_AUTO_DIR, HOL_NONE, 0);
     if (write_picture(&p, path, 0, msg, msz)) return;
-    working("Halloween picture");
     p.monitor = BSNX_MONITOR_HALLOWEEN;
     hol_picture_path(path, sizeof path, BSNX_AUTO_DIR, HOL_HALLOWEEN, 0);
     if (write_picture(&p, path, 0, msg, msz)) return;
     if (dated) {
-        working("New Year pictures");
         p.monitor = BSNX_MONITOR_NEWYEAR;
         for (int k = 0; k < NEWYEAR_AHEAD; k++) {
             p.newyear_year = hol_newyear_year(year, month) + k;
@@ -330,137 +327,122 @@ static void apply(const bsnx_info *base, const char *out, char *msg, size_t msz)
     if (season == HOL_NEWYEAR)   pic.monitor = BSNX_MONITOR_NEWYEAR;
     if (write_picture(&pic, out, 1, msg, msz)) return;
 
-    if (module_install()) snprintf(msg, msz, "Picture saved, but the holiday module could not be installed (needs Atmosphere).");
+    if (module_install()) snprintf(msg, msz, "Picture saved, holiday module not installed (needs Atmosphere).");
     else snprintf(msg, msz, "OK -> %s\nHoliday module installed. Reboot once to start it.", out);
 }
 
-static void set_holidays(bsnx_info *info, int on, const char *out, char *msg, size_t msz) {
-    if (bsnx_config_set(BSNX_CONFIG_PATH, "holidays", on ? "on" : "off")) {
-        snprintf(msg, msz, "could not save %s", BSNX_CONFIG_PATH);
-        return;
-    }
-    info->holidays.enabled = on;
-    if (!on) {
-        remove(MODULE_FLAG);
-        /* take a holiday picture off the screen, but never touch a picture that is not ours */
-        if (bsnx_file_exists(out) && !bsnx_is_own_bmp(out)) { snprintf(msg, msz, "Holidays off."); return; }
-    }
-    apply(info, out, msg, msz);
+/* settings made by the old name move to the new folder */
+static void migrate_config(void) {
+    if (!dir_exists(BSNX_APP_DIR) && dir_exists("sdmc:/config/bootscreen-vga-hekate"))
+        rename("sdmc:/config/bootscreen-vga-hekate", BSNX_APP_DIR);
 }
 
-/* Full-screen preview (the picture is exactly the handheld screen size). L/R change the style,
- * A keeps it (saved in config.ini), B goes back without changes. Returns 0 if the system asked the app to close, 1 otherwise; *failed is set if the screen could not be opened. */
-static int preview(bsnx_info *info, PadState *pad, int *failed, int *keep) {
-    int running = 1, before = info->monitor;
-    *keep = 0;
-    consoleExit(NULL);
+static const char *module_state(void) {
+    if (!bsnx_file_exists(MODULE_FLAG)) return "not installed";
+    return bsnx_file_exists(BSNX_APP_DIR "/module.log") ? "installed" : "reboot to start";
+}
 
-    Framebuffer fb;
-    *failed = R_FAILED(framebufferCreate(&fb, nwindowGetDefault(), BSNX_W, BSNX_H, PIXEL_FORMAT_RGBA_8888, 2));
-    if (!*failed) {
-        *failed = R_FAILED(framebufferMakeLinear(&fb));
-        int redraw = 1;
-        while (!*failed && (running = appletMainLoop())) {
-            padUpdate(pad);
-            u64 down = padGetButtonsDown(pad);
-            if (down & HidNpadButton_B) break;
-            if (down & HidNpadButton_A) { *keep = 1; break; }
-            if (down & (HidNpadButton_R | HidNpadButton_AnyRight)) { info->monitor = (info->monitor + 1) % BSNX_MONITOR_COUNT; redraw = 1; }
-            if (down & (HidNpadButton_L | HidNpadButton_AnyLeft))  { info->monitor = (info->monitor + BSNX_MONITOR_COUNT - 1) % BSNX_MONITOR_COUNT; redraw = 1; }
-            if (redraw) { bsnx_render(info, g_fb); redraw = 0; }
-
-            u32 stride;
-            u8 *dst = (u8 *)framebufferBegin(&fb, &stride);
-            for (int y = 0; y < BSNX_H; y++) {
-                u32 *row = (u32 *)(dst + (size_t)y * stride);
-                for (int x = 0; x < BSNX_W; x++) {
-                    uint32_t c = g_fb[y * BSNX_W + x];              /* 0xAARRGGBB -> screen RGBA */
-                    row[x] = RGBA8_MAXALPHA((c >> 16) & 255, (c >> 8) & 255, c & 255);
-                }
-            }
-            framebufferEnd(&fb);
-        }
-        framebufferClose(&fb);
+static void save(const bsnx_info *info, const char *out, char *msg, size_t msz) {
+    if ((info->monitor < BSNX_MONITOR_HALLOWEEN &&
+         bsnx_config_set(BSNX_CONFIG_PATH, "monitor", bsnx_monitor_name(info->monitor))) ||
+        bsnx_config_set(BSNX_CONFIG_PATH, "hold", info->hold_enabled ? "1" : "0") ||
+        bsnx_config_set(BSNX_CONFIG_PATH, "show_serial", info->show_serial ? "1" : "0") ||
+        bsnx_config_set(BSNX_CONFIG_PATH, "holidays", info->holidays.enabled ? "on" : "off")) {
+        snprintf(msg, msz, "could not save config.ini");
+        return;
     }
-    if (!*keep) info->monitor = before;
+    apply(info, out, msg, msz);
+    if (!strncmp(msg, "OK", 2)) snprintf(msg, msz, "Saved.");
+}
 
-    consoleInit(NULL);
-    return running;
+static void present(Framebuffer *fb, const uint32_t *src) {
+    u32 stride;
+    u8 *dst = (u8 *)framebufferBegin(fb, &stride);
+    for (int y = 0; y < BSNX_H; y++) {
+        u32 *row = (u32 *)(dst + (size_t)y * stride);
+        for (int x = 0; x < BSNX_W; x++) {
+            uint32_t c = src[y * BSNX_W + x];                /* 0xAARRGGBB -> screen RGBA */
+            row[x] = RGBA8_MAXALPHA((c >> 16) & 255, (c >> 8) & 255, c & 255);
+        }
+    }
+    framebufferEnd(fb);
 }
 
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
-    consoleInit(NULL);
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     PadState pad;
     padInitializeDefault(&pad);
 
     bsnx_info info;
     bsnx_info_defaults(&info);
-    char report[1536], log[512], out[256], status[400] = "";
+    static char report[1536], log[512], out[256], status[400];
     snprintf(out, sizeof out, "%s", BSNX_DEFAULT_OUT);
-
     probe_system(&info, report, sizeof report);
 
-    int problems = 0, made_default = 0;
-    if (!bsnx_file_exists(BSNX_CONFIG_PATH)) { made_default = (write_default_config() == 0); }
+    migrate_config();
+    if (!bsnx_file_exists(BSNX_CONFIG_PATH)) write_default_config();
     FILE *cf = fopen(BSNX_CONFIG_PATH, "r");
-    log[0] = 0;
+    int problems = 0;
     if (cf) { problems = bsnx_config_apply(cf, &info, out, sizeof out, log, sizeof log); fclose(cf); }
+    else snprintf(status, sizeof status, "could not read config.ini");
+    if (problems) snprintf(status, sizeof status, "config.ini has problems, press Y");
     bsnx_compose_lines(&info);
-    if (info.holidays.enabled) module_install();                 /* brings the module up to date after an app update */
+    if (info.holidays.enabled) module_install();             /* brings the module up to date after an app update */
 
-    int done = 0;
-    while (appletMainLoop() && !done) {
-        consoleClear();
-        printf("bootscreen-vga-hekate " BSNX_VERSION "\n\n");
-        printf("Detected from this console:\n%s\n", report);
-        printf("Will draw:\n  %s%s%s / Copyright (C) %s, %s\n  %s (ver %s) / %s\n  memory %s, internal %s, SD %s, secondary: %s\n  board: %s\n  id   : %s\n  monitor: %s\n  output: %s\n",
-               info.cfw_name, info.cfw_version[0] ? " " : "", info.cfw_version, info.copyright_year, info.copyright_holder,
-               info.product, info.firmware, info.cpu, info.memory_test, info.emmc, info.sd, info.secondary_master,
-               info.board_line[0] ? info.board_line : "(none)", info.bios_id[0] ? info.bios_id : "(none)", bsnx_monitor_name(info.monitor), out);
-        int y = 0, m = 0, d = 0;
-        int season = today(&y, &m, &d) ? hol_season(&info.holidays, m, d) : HOL_NONE;
-        printf("  holidays: %s%s\n", info.holidays.enabled ? "ON" : "OFF",
-               season == HOL_NEWYEAR ? " (New Year time now)" : season == HOL_HALLOWEEN ? " (Halloween time now)" : "");
-        if (made_default) printf("Created default config: %s\n", BSNX_CONFIG_PATH);
-        else if (!cf)     printf("Could not read %s\n", BSNX_CONFIG_PATH);
-        if (problems)     printf("Config problems:\n%s\n", log);
-        printf("\nhekate: Options > Auto Boot > your usual entry, Boot time delay = 3 (otherwise the logo only flashes).\n");
-        printf("\n[A] save bootlogo   [X] style (L/R, A keep, B back)   [Y] holidays   [+] exit\n\n%s\n", status);
-        consoleUpdate(NULL);
+    Framebuffer fb;
+    if (R_FAILED(framebufferCreate(&fb, nwindowGetDefault(), BSNX_W, BSNX_H, PIXEL_FORMAT_RGBA_8888, 2))) return 1;
+    if (R_FAILED(framebufferMakeLinear(&fb))) { framebufferClose(&fb); return 1; }
 
-        /* wait for a button */
-        int pressed = 0;
-        while (appletMainLoop() && !pressed) {
-            padUpdate(&pad);
-            u64 down = padGetButtonsDown(&pad);
-            if (down & HidNpadButton_Plus) { done = 1; pressed = 1; }
-            else if (down & HidNpadButton_X) {
-                int failed = 0, keep = 0;
-                if (!preview(&info, &pad, &failed, &keep)) done = 1;
-                if (failed) snprintf(status, sizeof status, "Could not open the preview");
-                else if (!keep) status[0] = 0;
-                else if (bsnx_config_set(BSNX_CONFIG_PATH, "monitor", bsnx_monitor_name(info.monitor)))
-                    snprintf(status, sizeof status, "could not save the style to config.ini");
-                else snprintf(status, sizeof status, "Style saved. Press A to put it on screen.");
-                pressed = 1;
+    ui_state ui = {0};
+    ui.report = report; ui.log = log; ui.status = status;
+    int redraw = 1, full = 0;
+    while (appletMainLoop()) {
+        padUpdate(&pad);
+        u64 down = padGetButtonsDown(&pad);
+        int do_save = 0;
+        if (down) redraw = 1;
+        if (full)              { if (down & (HidNpadButton_B | HidNpadButton_X)) full = 0; }
+        else if (ui.info_page) { if (down & (HidNpadButton_B | HidNpadButton_Y)) ui.info_page = 0; }
+        else if (ui.ask_exit)  { if (down & HidNpadButton_A) break; if (down & HidNpadButton_B) ui.ask_exit = 0; }
+        else {
+            int step = (down & HidNpadButton_AnyRight) ? 1 : (down & HidNpadButton_AnyLeft) ? -1 : 0;
+            if (down & HidNpadButton_AnyUp)   ui.row = (ui.row + UI_ROWS - 1) % UI_ROWS;
+            if (down & HidNpadButton_AnyDown) ui.row = (ui.row + 1) % UI_ROWS;
+            if (step && ui.row <= UI_HOLIDAYS) {
+                const int n = BSNX_MONITOR_HALLOWEEN;          /* everyday styles come before the holiday ones */
+                if (ui.row == UI_STYLE)       info.monitor = info.monitor >= n ? 0 : (info.monitor + n + step) % n;
+                else if (ui.row == UI_HINT)   info.hold_enabled = !info.hold_enabled;
+                else if (ui.row == UI_SERIAL) info.show_serial = !info.show_serial;
+                else                          info.holidays.enabled = !info.holidays.enabled;
+                ui.dirty = 1;
             }
-            else if (down & HidNpadButton_A) {
-                snprintf(status, sizeof status, "Working...");
-                printf("\n%s\n", status); consoleUpdate(NULL);
-                apply(&info, out, status, sizeof status);
-                pressed = 1;
-            }
-            else if (down & HidNpadButton_Y) {
-                printf("\nWorking...\n"); consoleUpdate(NULL);
-                set_holidays(&info, !info.holidays.enabled, out, status, sizeof status);
-                pressed = 1;
-            }
-            consoleUpdate(NULL);
+            if (down & HidNpadButton_A) do_save = 1;
+            if (down & HidNpadButton_X) full = 1;
+            if (down & HidNpadButton_Y) ui.info_page = 1;
+            if (down & HidNpadButton_Plus) { if (!ui.dirty) break; ui.ask_exit = 1; }
         }
-    }
 
-    consoleExit(NULL);
+        if (redraw) {
+            if (!today(&ui.year, &ui.month, &ui.day)) ui.year = 0;
+            if (do_save) {
+                ui.dirty = 0;
+                snprintf(status, sizeof status, "Saving...");
+                ui_draw(&info, &ui, g_fb, g_scratch);
+                present(&fb, g_fb);
+                save(&info, out, status, sizeof status);      /* reuses g_fb, redrawn below */
+                if (strcmp(status, "Saved.")) { ui.info_page = 1; ui.dirty = 1; }  /* show the whole error */
+            }
+            ui.module = module_state();
+            if (full) {
+                bsnx_info pic;
+                ui_preview_info(&info, &ui, &pic);
+                bsnx_render(&pic, g_fb);
+            } else ui_draw(&info, &ui, g_fb, g_scratch);
+            redraw = 0;
+        }
+        present(&fb, g_fb);
+    }
+    framebufferClose(&fb);
     return 0;
 }

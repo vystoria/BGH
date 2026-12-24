@@ -37,13 +37,13 @@ include $(DEVKITPRO)/libnx/switch_rules
 #   of a homebrew executable (.nro). This is intended to be used for sysmodules.
 #   NACP building is skipped as well.
 #---------------------------------------------------------------------------------
-TARGET		:=	bootscreen-vga-hekate
+TARGET		:=	BGH
 BUILD		:=	build
-APP_TITLE	:=	Bootscreen VGA hekate
+APP_TITLE	:=	BGH
 APP_AUTHOR	:=	vystoria
 # Bumping the version only changes a compiler flag, and make does not track flags:
 # run `make clean` first, or the old version string stays inside the already-built objects.
-APP_VERSION	:=	1.1.0
+APP_VERSION	:=	1.2.0
 SOURCES		:=	src nx
 DATA		:=	data
 INCLUDES	:=	src
