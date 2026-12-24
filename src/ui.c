@@ -4,7 +4,7 @@
 #include <string.h>
 
 #ifndef BSNX_VERSION
-#define BSNX_VERSION "1.2.0"
+#define BSNX_VERSION "1.2.1"
 #endif
 
 #define BLUE   0xFF0000AAu
@@ -121,6 +121,42 @@ static void info_page(const ui_state *s, uint32_t *fb) {
     if (s->status && *s->status) draw_lines(fb, 32, 608, 640, s->status, YELLOW, 76);
 }
 
+static int pic_same(const bsnx_info *a, const bsnx_info *b) {
+    return a->show_serial == b->show_serial &&
+           a->text_color == b->text_color &&
+           a->vga_logo == b->vga_logo &&
+           a->monitor == b->monitor &&
+           a->custom_text == b->custom_text &&
+           a->custom_highlight == b->custom_highlight &&
+           a->custom_background == b->custom_background &&
+           a->custom_logo == b->custom_logo &&
+           a->newyear_year == b->newyear_year &&
+           a->side_logo == b->side_logo &&
+           a->hold_enabled == b->hold_enabled &&
+           !strcmp(a->cfw_name, b->cfw_name) &&
+           !strcmp(a->cfw_version, b->cfw_version) &&
+           !strcmp(a->copyright_holder, b->copyright_holder) &&
+           !strcmp(a->copyright_year, b->copyright_year) &&
+           !strcmp(a->product, b->product) &&
+           !strcmp(a->firmware, b->firmware) &&
+           !strcmp(a->cpu, b->cpu) &&
+           !strcmp(a->memory_test, b->memory_test) &&
+           !strcmp(a->emmc, b->emmc) &&
+           !strcmp(a->sd, b->sd) &&
+           !strcmp(a->secondary_master, b->secondary_master) &&
+           !strcmp(a->secondary_slave, b->secondary_slave) &&
+           !strcmp(a->serial, b->serial) &&
+           !strcmp(a->extra[0], b->extra[0]) &&
+           !strcmp(a->extra[1], b->extra[1]) &&
+           !strcmp(a->extra[2], b->extra[2]) &&
+           !strcmp(a->extra[3], b->extra[3]) &&
+           !strcmp(a->board_line, b->board_line) &&
+           !strcmp(a->bios_id, b->bios_id) &&
+           !strcmp(a->hold_key, b->hold_key) &&
+           !strcmp(a->hold_timing, b->hold_timing) &&
+           !strcmp(a->bootloader, b->bootloader);
+}
+
 void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *scratch) {
     rect(fb, 0, 0, BSNX_W, BSNX_H, BLUE);
     if (s->info_page) { info_page(s, fb); return; }
@@ -158,7 +194,7 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
     static bsnx_info g_last_pic;
     static const uint32_t *g_last_scratch;
     static int g_cache_valid;
-    if (!g_cache_valid || g_last_scratch != scratch || memcmp(&g_last_pic, &pic, sizeof pic) != 0) {
+    if (!g_cache_valid || g_last_scratch != scratch || !pic_same(&g_last_pic, &pic)) {
         bsnx_render(&pic, scratch);
         g_last_pic = pic;
         g_last_scratch = scratch;

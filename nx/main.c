@@ -27,7 +27,7 @@
 #define NEWYEAR_AHEAD 5                                  /* New Year pictures prepared in advance */
 
 #ifndef BSNX_VERSION            /* set from APP_VERSION in the Makefile */
-#define BSNX_VERSION "1.2.0"
+#define BSNX_VERSION "1.2.1"
 #endif
 
 static uint32_t g_fb[BSNX_W * BSNX_H];        /* picture being written / screen */
@@ -460,10 +460,16 @@ int main(int argc, char **argv) {
     ui_state ui = {0};
     ui.report = report; ui.log = log; ui.status = status;
     int redraw = 1, full = 0, present_left = 2;
+    AppletFocusState last_focus = appletGetFocusState();
     const u64 WATCH_BTNS = HidNpadButton_A | HidNpadButton_B | HidNpadButton_X | HidNpadButton_Y |
                            HidNpadButton_Plus | HidNpadButton_AnyUp | HidNpadButton_AnyDown |
                            HidNpadButton_AnyLeft | HidNpadButton_AnyRight;
     while (appletMainLoop()) {
+        AppletFocusState focus = appletGetFocusState();
+        if (focus != last_focus) {
+            last_focus = focus;
+            if (focus == AppletFocusState_InFocus) present_left = 2;   /* refresh swapchain after HOME/sleep */
+        }
         padUpdate(&pad);
         u64 down = padGetButtonsDown(&pad) & WATCH_BTNS;
         int do_save = 0;
