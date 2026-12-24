@@ -3,10 +3,19 @@
 #include <string.h>
 #include <sys/stat.h>
 
-int bsnx_file_exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
+static int is_regular_file(const char *p) {
+    struct stat st;
+    return stat(p, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+int bsnx_file_exists(const char *p) {
+    struct stat st;
+    return p && stat(p, &st) == 0;
+}
 
 int bsnx_is_own_bmp(const char *path) {
     unsigned char h[10];
+    if (!path || !is_regular_file(path)) return 0;
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
     int own = fread(h, 1, sizeof h, f) == sizeof h && !memcmp(h, "BM", 2) && !memcmp(h + 6, "BSNX", 4);
@@ -18,8 +27,18 @@ int bsnx_is_own_bmp(const char *path) {
 static unsigned char g_a[16 * 1024], g_b[16 * 1024];
 
 int bsnx_same_file(const char *a, const char *b) {
+    struct stat sa, sb;
+    if (!a || !b) return 0;
+    if (stat(a, &sa) != 0 || stat(b, &sb) != 0) return 0;
+    if (!S_ISREG(sa.st_mode) || !S_ISREG(sb.st_mode)) return 0;
+    if (sa.st_size != sb.st_size) return 0;   /* fast reject without reading SD */
+
     FILE *fa = fopen(a, "rb"), *fb = fopen(b, "rb");
     int same = fa && fb;
+    if (same) {
+        setvbuf(fa, NULL, _IONBF, 0);         /* avoid double-buffering 16 KB reads */
+        setvbuf(fb, NULL, _IONBF, 0);
+    }
     while (same) {
         size_t na = fread(g_a, 1, sizeof g_a, fa), nb = fread(g_b, 1, sizeof g_b, fb);
         if (na != nb || memcmp(g_a, g_b, na)) same = 0;
@@ -32,24 +51,39 @@ int bsnx_same_file(const char *a, const char *b) {
 
 int bsnx_replace_file(const char *tmp, const char *dst) {
     char old[320];
-    snprintf(old, sizeof old, "%s.old", dst);
-    remove(old);
-    if (bsnx_file_exists(dst) && rename(dst, old) != 0) return -1;
+    if (!tmp || !dst || !is_regular_file(tmp)) return -1;
+    int w = snprintf(old, sizeof old, "%s.old", dst);
+    if (w < 0 || (size_t)w >= sizeof old) return -1;
+
+    struct stat st;
+    int dst_exists = (stat(dst, &st) == 0);
+    if (dst_exists && !S_ISREG(st.st_mode)) return -1;   /* never overwrite/rename a directory */
+
+    if (dst_exists) {
+        remove(old);
+        if (rename(dst, old) != 0) return -1;
+    }
     if (rename(tmp, dst) != 0) {
-        if (bsnx_file_exists(old)) rename(old, dst);    /* put the previous file back */
+        if (dst_exists && bsnx_file_exists(old)) rename(old, dst); /* put the previous file back */
         return -1;
     }
-    remove(old);
+    if (dst_exists) remove(old);
     return 0;
 }
 
 int bsnx_copy_file(const char *src, const char *dst) {
     char tmp[320];
-    snprintf(tmp, sizeof tmp, "%s.tmp", dst);
+    if (!src || !dst) return -1;
+    int w = snprintf(tmp, sizeof tmp, "%s.tmp", dst);
+    if (w < 0 || (size_t)w >= sizeof tmp) return -1;
+
     FILE *in = fopen(src, "rb");
     if (!in) return -1;
     FILE *out = fopen(tmp, "wb");
     if (!out) { fclose(in); return -1; }
+    setvbuf(in, NULL, _IONBF, 0);
+    setvbuf(out, NULL, _IONBF, 0);
+
     int bad = 0;
     size_t n;
     while ((n = fread(g_a, 1, sizeof g_a, in)) > 0)
@@ -64,10 +98,11 @@ int bsnx_copy_file(const char *src, const char *dst) {
 
 int bsnx_keep_foreign(const char *path) {
     char bak[320];
-    if (!bsnx_file_exists(path) || bsnx_is_own_bmp(path)) return 0;
+    if (!path || !is_regular_file(path) || bsnx_is_own_bmp(path)) return 0;
     for (int i = 1; i <= 99; i++) {
-        if (i == 1) snprintf(bak, sizeof bak, "%s.bak", path);
-        else        snprintf(bak, sizeof bak, "%s.bak%d", path, i);
+        int w = (i == 1) ? snprintf(bak, sizeof bak, "%s.bak", path)
+                         : snprintf(bak, sizeof bak, "%s.bak%d", path, i);
+        if (w < 0 || (size_t)w >= sizeof bak) return -1;
         if (!bsnx_file_exists(bak)) return rename(path, bak) ? -1 : 0;
     }
     return -1;

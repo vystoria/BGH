@@ -3,6 +3,10 @@
 #include <ctype.h>
 #include <string.h>
 
+#ifndef BSNX_VERSION
+#define BSNX_VERSION "1.2.1"
+#endif
+
 #define BLUE   0xFF0000AAu
 #define GRAY   0xFFAAAAAAu
 #define YELLOW 0xFFFFFF55u
@@ -10,8 +14,16 @@
 #define RED    0xFFAA0000u
 
 static void rect(uint32_t *fb, int x, int y, int w, int h, uint32_t c) {
-    for (int j = y; j < y + h; j++)
-        for (int i = x; i < x + w; i++) fb[j * BSNX_W + i] = c;
+    int x0 = x < 0 ? 0 : x;
+    int y0 = y < 0 ? 0 : y;
+    int x1 = x + w > BSNX_W ? BSNX_W : x + w;
+    int y1 = y + h > BSNX_H ? BSNX_H : y + h;
+    if (x0 >= x1 || y0 >= y1) return;
+    int rw = x1 - x0;
+    for (int j = y0; j < y1; j++) {
+        uint32_t *row = &fb[(size_t)j * BSNX_W + x0];
+        for (int i = 0; i < rw; i++) row[i] = c;
+    }
 }
 static void frame(uint32_t *fb, int x, int y, int w, int h) {
     rect(fb, x, y, w, 2, GRAY); rect(fb, x, y + h - 2, w, 2, GRAY);
@@ -19,10 +31,29 @@ static void frame(uint32_t *fb, int x, int y, int w, int h) {
 }
 /* 16x32 cells, at most max characters, stops at a newline */
 static void text(uint32_t *fb, int x, int y, const char *s, uint32_t c, int max) {
-    for (int n = 0; *s && *s != '\n' && n < max; s++, n++)
-        for (int r = 0; r < 16; r++)
-            for (int k = 0; k < 8; k++)
-                if (FONT437[(unsigned char)*s][r] & (0x100 >> k)) rect(fb, x + n * 16 + k * 2, y + r * 2, 2, 2, c);
+    if (!s || y >= BSNX_H || y + 32 <= 0) return;
+    for (int n = 0; *s && *s != '\n' && n < max; s++, n++) {
+        int gx = x + n * 16;
+        if (gx >= BSNX_W) break;
+        int fast = (gx >= 0 && y >= 0 && gx + 16 <= BSNX_W && y + 32 <= BSNX_H);
+        const uint16_t *glyph = FONT437[(unsigned char)*s];
+        for (int r = 0; r < 16; r++) {
+            uint16_t bits = glyph[r];
+            if (!bits) continue;
+            if (fast) {
+                uint32_t *r0 = &fb[(size_t)(y + r * 2) * BSNX_W + gx];
+                uint32_t *r1 = r0 + BSNX_W;
+                for (int k = 0; k < 8; k++) {
+                    if (!(bits & (0x100u >> k))) continue;
+                    r0[k * 2] = c; r0[k * 2 + 1] = c;
+                    r1[k * 2] = c; r1[k * 2 + 1] = c;
+                }
+            } else {
+                for (int k = 0; k < 8; k++)
+                    if (bits & (0x100u >> k)) rect(fb, gx + k * 2, y + r * 2, 2, 2, c);
+            }
+        }
+    }
 }
 
 void ui_preview_info(const bsnx_info *info, const ui_state *s, bsnx_info *out) {
@@ -47,6 +78,7 @@ static const char *season_name(int season, const bsnx_info *info, char *buf, siz
 
 /* first day after today with a different picture */
 static int next_change(const hol_cfg *c, int y, int *m, int *d) {
+    if (*m < 1 || *m > 12) return -1;
     int now = hol_season(c, *m, *d);
     for (int i = 0; i < 366; i++) {
         int leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
@@ -59,26 +91,70 @@ static int next_change(const hol_cfg *c, int y, int *m, int *d) {
 }
 
 static void bars(uint32_t *fb, const char *hints) {
+    char title[64];
+    snprintf(title, sizeof title, "BGH SETUP UTILITY  v%s", BSNX_VERSION);
+    int tx = (BSNX_W - (int)strlen(title) * 16) / 2;
     rect(fb, 0, 0, BSNX_W, 32, GRAY);
-    text(fb, (BSNX_W - 23 * 16) / 2, 0, "BGH SETUP UTILITY  v1.2", BLUE, 80);
+    text(fb, tx < 0 ? 0 : tx, 0, title, BLUE, 80);
     rect(fb, 0, 672, BSNX_W, 32, GRAY);
     text(fb, 16, 672, hints, BLUE, 79);
 }
 
+static int draw_lines(uint32_t *fb, int x, int y, int max_y, const char *s, uint32_t c, int max_cols) {
+    for (const char *p = s; p && *p && y <= max_y; y += 32) {
+        text(fb, x, y, p, c, max_cols);
+        p += strcspn(p, "\n");
+        if (*p) p++;
+    }
+    return y;
+}
+
 static void info_page(const ui_state *s, uint32_t *fb) {
-    bars(fb, "B Back");
+    bars(fb, "B / Y Back");
     int y = 64;
     const char *parts[2] = { s->report, s->log };
     for (int i = 0; i < 2; i++) {
         if (!parts[i] || !*parts[i]) continue;
         if (i) { text(fb, 32, y, "config.ini problems:", YELLOW, 76); y += 32; }
-        for (const char *p = parts[i]; *p && y <= 576; y += 32) {
-            text(fb, 32, y, p, WHITE_, 76);
-            p += strcspn(p, "\n");
-            if (*p) p++;
-        }
+        y = draw_lines(fb, 32, y, 576, parts[i], WHITE_, 76);
     }
-    if (s->status) text(fb, 32, 624, s->status, YELLOW, 76);
+    if (s->status && *s->status) draw_lines(fb, 32, 608, 640, s->status, YELLOW, 76);
+}
+
+static int pic_same(const bsnx_info *a, const bsnx_info *b) {
+    return a->show_serial == b->show_serial &&
+           a->text_color == b->text_color &&
+           a->vga_logo == b->vga_logo &&
+           a->monitor == b->monitor &&
+           a->custom_text == b->custom_text &&
+           a->custom_highlight == b->custom_highlight &&
+           a->custom_background == b->custom_background &&
+           a->custom_logo == b->custom_logo &&
+           a->newyear_year == b->newyear_year &&
+           a->side_logo == b->side_logo &&
+           a->hold_enabled == b->hold_enabled &&
+           !strcmp(a->cfw_name, b->cfw_name) &&
+           !strcmp(a->cfw_version, b->cfw_version) &&
+           !strcmp(a->copyright_holder, b->copyright_holder) &&
+           !strcmp(a->copyright_year, b->copyright_year) &&
+           !strcmp(a->product, b->product) &&
+           !strcmp(a->firmware, b->firmware) &&
+           !strcmp(a->cpu, b->cpu) &&
+           !strcmp(a->memory_test, b->memory_test) &&
+           !strcmp(a->emmc, b->emmc) &&
+           !strcmp(a->sd, b->sd) &&
+           !strcmp(a->secondary_master, b->secondary_master) &&
+           !strcmp(a->secondary_slave, b->secondary_slave) &&
+           !strcmp(a->serial, b->serial) &&
+           !strcmp(a->extra[0], b->extra[0]) &&
+           !strcmp(a->extra[1], b->extra[1]) &&
+           !strcmp(a->extra[2], b->extra[2]) &&
+           !strcmp(a->extra[3], b->extra[3]) &&
+           !strcmp(a->board_line, b->board_line) &&
+           !strcmp(a->bios_id, b->bios_id) &&
+           !strcmp(a->hold_key, b->hold_key) &&
+           !strcmp(a->hold_timing, b->hold_timing) &&
+           !strcmp(a->bootloader, b->bootloader);
 }
 
 void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *scratch) {
@@ -113,10 +189,31 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
 
     bsnx_info pic;
     ui_preview_info(info, s, &pic);
-    bsnx_render(&pic, scratch);
-    for (int y = 0; y < 324; y++)                       /* 0.45x, nearest pixel */
-        for (int x = 0; x < 576; x++)
-            fb[(64 + y) * BSNX_W + 664 + x] = scratch[(y * 20 / 9) * BSNX_W + x * 20 / 9];
+
+    /* cache rendered preview so moving cursor between rows with the same preview is instant */
+    static bsnx_info g_last_pic;
+    static const uint32_t *g_last_scratch;
+    static int g_cache_valid;
+    if (!g_cache_valid || g_last_scratch != scratch || !pic_same(&g_last_pic, &pic)) {
+        bsnx_render(&pic, scratch);
+        g_last_pic = pic;
+        g_last_scratch = scratch;
+        g_cache_valid = 1;
+    }
+
+    /* 0.45x nearest-neighbour downscale with precomputed source X table */
+    static uint16_t sx[576];
+    static int sx_init;
+    if (!sx_init) {
+        for (int x = 0; x < 576; x++) sx[x] = (uint16_t)(x * 20 / 9);
+        sx_init = 1;
+    }
+    for (int y = 0; y < 324; y++) {
+        const uint32_t *src_row = &scratch[(size_t)(y * 20 / 9) * BSNX_W];
+        uint32_t *dst_row = &fb[(size_t)(64 + y) * BSNX_W + 664];
+        for (int x = 0; x < 576; x++) dst_row[x] = src_row[sx[x]];
+    }
+
     int season = pic.monitor == BSNX_MONITOR_HALLOWEEN ? HOL_HALLOWEEN
                : pic.monitor == BSNX_MONITOR_NEWYEAR ? HOL_NEWYEAR : HOL_NONE;
     snprintf(buf, sizeof buf, "PREVIEW: %s", season_name(season, &pic, name, sizeof name));
@@ -133,7 +230,7 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
             text(fb, 672, 512, buf, WHITE_, 36);
         }
     }
-    snprintf(buf, sizeof buf, "Module      : %s", s->module);
+    snprintf(buf, sizeof buf, "Module      : %s", s->module ? s->module : "unknown");
     text(fb, 672, 544, buf, WHITE_, 36);
     if (s->dirty) text(fb, 672, 584, "* changes are not saved", YELLOW, 36);
     else if (s->status) text(fb, 672, 584, s->status, YELLOW, 36);
