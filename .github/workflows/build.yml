@@ -2,9 +2,17 @@ name: Build NRO
 
 on:
   push:
+  pull_request:
   workflow_dispatch:      # also lets you press "Run workflow" by hand
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run tests
+        run: make -f Makefile.host config_test && ./config_test
+
   build:
     runs-on: ubuntu-latest
     container: devkitpro/devkita64:latest
