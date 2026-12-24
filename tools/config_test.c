@@ -76,7 +76,7 @@ int main(void) {
     p = bsnx_config_apply(f, &a, out, sizeof out, log, sizeof log); fclose(f);
     assert(p == 2 && a.hold_enabled == 1 && a.extra[0][0] == 0);
     /* 7. Our own picture is recognised, a foreign one is not */
-    static uint32_t fb[BSNX_W * BSNX_H];
+    static uint32_t fb[BSNX_W * BSNX_H], fb2[BSNX_W * BSNX_H];
     f = fopen("own.bmp", "wb"); assert(f && !bsnx_write_bootlogo_bmp(f, fb)); fclose(f);
     assert(bsnx_is_own_bmp("own.bmp"));
     f = fopen("own.bmp", "wb"); fputs("BM, some other picture", f); fclose(f);
@@ -94,6 +94,38 @@ int main(void) {
     for (int i = 0; i < BSNX_W * BSNX_H; i++) assert((fb[i] & 0x00FF0000u) == 0);      /* green has no red */
     a.monitor = BSNX_MONITOR_VGA_MONO; bsnx_render(&a, fb);
     for (int i = 0; i < BSNX_W * BSNX_H; i++) assert(((fb[i] >> 16) & 255) == (fb[i] & 255));
+    /* 9. Layouts: classic is the default, ami parses, unknown is rejected, AMI ignores classic themes */
+    bsnx_info_defaults(&a);
+    assert(a.layout == BSNX_LAYOUT_CLASSIC && !strcmp(bsnx_layout_name(a.layout), "classic"));
+    assert(bsnx_layout_from_name("nope") == -1 && bsnx_layout_from_name("ami") == BSNX_LAYOUT_AMI);
+    const char *tbad = "layout = nope\n";
+    f = fmemopen((void *)tbad, strlen(tbad), "r");
+    p = bsnx_config_apply(f, &a, out, sizeof out, log, sizeof log); fclose(f);
+    assert(p == 1 && a.layout == BSNX_LAYOUT_CLASSIC && strstr(log, "unknown layout: nope"));
+    const char *t9 = "layout = ami\nmonitor = custom\ncolor = light_red\nhighlight = red\n"
+                     "background = white\nlogo_color = red\nlogo = atmosphere\nholidays = on\n"
+                     "show_serial = 1\nline1 = CLASSIC ONLY LINE\n";
+    f = fmemopen((void *)t9, strlen(t9), "r");
+    p = bsnx_config_apply(f, &a, out, sizeof out, log, sizeof log); fclose(f);
+    assert(p == 0 && a.layout == BSNX_LAYOUT_AMI && !strcmp(bsnx_layout_name(a.layout), "ami"));
+    snprintf(a.model_code, sizeof a.model_code, "HAC-001-01");
+    snprintf(a.soc_code, sizeof a.soc_code, "T210B01");
+    snprintf(a.build_date, sizeof a.build_date, "12/10/26");
+    snprintf(a.firmware, sizeof a.firmware, "23.5.0");
+    bsnx_compose_lines(&a);
+    snprintf(a.serial, sizeof a.serial, "XAW00000000000");
+    bsnx_render(&a, fb);
+    for (int i = 0; i < BSNX_W * BSNX_H; i++)
+        assert(fb[i] == 0xFF000000u || fb[i] == 0xFFAAAAAAu || fb[i] == 0xFFFFFFFFu || fb[i] == 0xFFFF5555u);
+    bsnx_info ref = a;
+    ref.monitor = BSNX_MONITOR_VGA;
+    ref.side_logo = BSNX_LOGO_ENERGY_STAR;
+    ref.holidays.enabled = 0;
+    ref.show_serial = 0;
+    ref.serial[0] = 0;
+    ref.extra[0][0] = 0;
+    bsnx_render(&ref, fb2);
+    assert(!memcmp(fb, fb2, sizeof fb));   /* themes, logos, serial and free lines do not change AMI */
     puts("config_test OK");
     return 0;
 }

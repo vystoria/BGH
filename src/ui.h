@@ -2,7 +2,7 @@
 #pragma once
 #include "render.h"
 
-enum { UI_STYLE, UI_HINT, UI_SERIAL, UI_HOLIDAYS, UI_HALLOWEEN, UI_NEWYEAR, UI_SAVE, UI_ROWS };
+enum { UI_LAYOUT, UI_STYLE, UI_HINT, UI_SERIAL, UI_HOLIDAYS, UI_HALLOWEEN, UI_NEWYEAR, UI_SAVE, UI_ROWS };
 
 typedef struct {
     int row, dirty, ask_exit, info_page;

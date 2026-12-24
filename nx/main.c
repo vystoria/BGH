@@ -27,7 +27,7 @@
 #define NEWYEAR_AHEAD 5                                  /* New Year pictures prepared in advance */
 
 #ifndef BSNX_VERSION            /* set from APP_VERSION in the Makefile */
-#define BSNX_VERSION "1.2.1"
+#define BSNX_VERSION "1.3.0"
 #endif
 
 static uint32_t g_fb[BSNX_W * BSNX_H];        /* picture being written / screen */
@@ -320,15 +320,18 @@ static int today(int *year, int *month, int *day) {
     return 1;
 }
 
-/* Puts the right picture on screen. With holidays on it first prepares every picture the module picks from.
+/* Puts the right picture on screen. With holidays on (classic layout only) it first prepares every
+ * picture the module picks from. The AMI layout is always a single fixed-palette picture, so there
+ * the holiday module is switched off and its log cleared even if holidays = on in config.ini.
  * Returns: 0 = OK, 1 = saved with warning, -1 = error. */
 static int apply(const bsnx_info *base, const char *out, char *msg, size_t msz) {
     int year = 0, month = 0, day = 0, dated = today(&year, &month, &day);
     bsnx_info pic = *base;
+    int classic = pic.layout == BSNX_LAYOUT_CLASSIC;
     if (pic.monitor >= BSNX_MONITOR_HALLOWEEN) pic.monitor = BSNX_MONITOR_VGA;  /* normal picture must not be holiday */
     if (dated) pic.newyear_year = hol_newyear_year(year, month);
 
-    if (!base->holidays.enabled) {
+    if (!classic || !base->holidays.enabled) {
         remove(MODULE_FLAG);
         remove(MODULE_LOG);   /* clear stale log so re-enabling truthfully says "reboot to start" */
         if (write_picture(&pic, out, 1, msg, msz)) return -1;
@@ -390,8 +393,9 @@ static int save(const bsnx_info *info, const char *out, char *msg, size_t msz) {
         snprintf(msg, msz, "could not create config.ini");
         return -1;
     }
-    bsnx_config_kv kvs[4];
+    bsnx_config_kv kvs[5];
     size_t n = 0;
+    kvs[n].key = "layout";       kvs[n].value = bsnx_layout_name(info->layout); n++;
     if (info->monitor < BSNX_MONITOR_HALLOWEEN) {
         kvs[n].key = "monitor"; kvs[n].value = bsnx_monitor_name(info->monitor); n++;
     }
@@ -451,7 +455,7 @@ int main(int argc, char **argv) {
     else if (!status[0]) snprintf(status, sizeof status, "could not read config.ini");
     if (problems) snprintf(status, sizeof status, "config.ini has problems, press Y");
     bsnx_compose_lines(&info);
-    if (info.holidays.enabled) module_install();             /* brings the module up to date after an app update */
+    if (info.holidays.enabled && info.layout == BSNX_LAYOUT_CLASSIC) module_install();   /* up to date after an app update */
 
     Framebuffer fb;
     if (R_FAILED(framebufferCreate(&fb, nwindowGetDefault(), BSNX_W, BSNX_H, PIXEL_FORMAT_RGBA_8888, 2))) return 1;
@@ -482,12 +486,26 @@ int main(int argc, char **argv) {
             if (down & HidNpadButton_AnyUp)   ui.row = (ui.row + UI_ROWS - 1) % UI_ROWS;
             if (down & HidNpadButton_AnyDown) ui.row = (ui.row + 1) % UI_ROWS;
             if (step && ui.row <= UI_HOLIDAYS) {
+                const int classic = info.layout == BSNX_LAYOUT_CLASSIC;
                 const int n = BSNX_MONITOR_HALLOWEEN;          /* everyday styles come before the holiday ones */
-                if (ui.row == UI_STYLE)       info.monitor = info.monitor >= n ? 0 : (info.monitor + n + step) % n;
-                else if (ui.row == UI_HINT)   info.hold_enabled = !info.hold_enabled;
-                else if (ui.row == UI_SERIAL) info.show_serial = !info.show_serial;
-                else                          info.holidays.enabled = !info.holidays.enabled;
-                ui.dirty = 1;
+                int changed = 0;
+                if (ui.row == UI_LAYOUT) {
+                    info.layout = (info.layout + BSNX_LAYOUT_COUNT + step) % BSNX_LAYOUT_COUNT;
+                    changed = 1;
+                } else if (ui.row == UI_HINT) {
+                    info.hold_enabled = !info.hold_enabled;
+                    changed = 1;
+                } else if (classic && ui.row == UI_STYLE) {
+                    info.monitor = info.monitor >= n ? 0 : (info.monitor + n + step) % n;
+                    changed = 1;
+                } else if (classic && ui.row == UI_SERIAL) {
+                    info.show_serial = !info.show_serial;
+                    changed = 1;
+                } else if (classic && ui.row == UI_HOLIDAYS) {
+                    info.holidays.enabled = !info.holidays.enabled;
+                    changed = 1;
+                }
+                if (changed) ui.dirty = 1;                     /* classic-only rows do nothing in AMI layout */
             }
             if (down & HidNpadButton_A) do_save = 1;
             if (down & HidNpadButton_X) full = 1;

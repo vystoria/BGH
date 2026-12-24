@@ -31,7 +31,14 @@
 
 - `test/reference/assets/js/jquery.min.js`, только для тестов.
 
+## American Megatrends logo
+
+- `src/ami_logo.h` — логотип American Megatrends из официального SVG с Wikimedia Commons
+  (`American_Megatrends_logo.svg`), растеризован в 384×102 и приведён к палитре VGA (#FF5555 / #FFFFFF).
+- American Megatrends и логотип AMI — товарные знаки American Megatrends, Inc.; используются только
+  для узнаваемого оформления альтернативного лаяута.
+
 ## Прочее
 
 - hekate и Atmosphère — их авторам; логотипы принадлежат соответствующим проектам.
-- Экран и оформление воспроизводят старый BIOS / заставку hekate и не связаны с Nintendo и EPA.
+- Экран и оформление воспроизводят старый BIOS / заставку hekate и не связаны с Nintendo, EPA и American Megatrends.

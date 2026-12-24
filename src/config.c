@@ -6,6 +6,10 @@
 const char BSNX_DEFAULT_CONFIG[] =
 "# BGH config. Lines starting with # are ignored. Remove the # to use a line.\n"
 "# Firmware version, memory, internal storage and SD size are read from the console automatically.\n"
+"# Layout: classic = Award-style BIOS screen with the Energy Star logo and VGA themes\n"
+"#         ami     = AMI POST-style screen with a fixed VGA palette (classic themes, holidays,\n"
+"#                   serial, free lines and the side logo do not apply there)\n"
+"# layout = classic        (classic | ami)\n"
 "# Put 'cfw' first: it sets the name + copyright text, later lines can still override them.\n"
 "\n"
 "# cfw = atmosphere        (atmosphere | reinx | rajnx | sxos)\n"
@@ -15,15 +19,15 @@ const char BSNX_DEFAULT_CONFIG[] =
 "# version =               (Atmosphere version is shown after the name; set a text here to change it, leave empty to hide)\n"
 "# product = Nintendo Switch   (default: Nintendo Switch / Lite / OLED, from the console)\n"
 "# cpu = Nvidia Tegra X1+ SoC  (default: from the console model)\n"
-"# logo = energystar       (none | energystar | energystar_atmosphere | atmosphere)\n"
-"# monitor = vga           (vga | vga_mono | green | amber | inverse | custom | halloween | newyear)\n"
+"# logo = energystar       (classic only: none | energystar | energystar_atmosphere | atmosphere)\n"
+"# monitor = vga           (classic only: vga | vga_mono | green | amber | inverse | custom | halloween | newyear)\n"
 "# Your own colours for monitor = custom: a VGA colour name (light_red, brown, cyan...) or #RRGGBB\n"
 "# color = light_cyan\n"
 "# highlight = yellow\n"
 "# background = blue\n"
 "# logo_color = white\n"
 "\n"
-"# Holiday pictures switch by themselves (press Y in the app). Dates are MM-DD..MM-DD.\n"
+"# Holiday pictures switch by themselves (press Y in the app). Classic layout only. Dates are MM-DD..MM-DD.\n"
 "# holidays = off\n"
 "# halloween_dates = 10-24..11-01\n"
 "# newyear_dates = 12-20..01-10\n"
@@ -41,7 +45,7 @@ const char BSNX_DEFAULT_CONFIG[] =
 "# secondary_master = None   (default: emuMMC (partition) / emuMMC (file) / None)\n"
 "# secondary_slave = None\n"
 "\n"
-"# Free text lines under the detect lines (up to 4) and the console serial number:\n"
+"# Free text lines under the detect lines (up to 4, classic layout only) and the console serial number:\n"
 "# show_serial = 1\n"
 "# line1 = Owner : Umar\n"
 "# line2 = Press DEL to enter SETUP\n"
@@ -106,6 +110,7 @@ int bsnx_config_apply(FILE *f, bsnx_info *in, char *out_path, size_t out_sz, cha
         #define IS(x) (strcmp(k, x) == 0)
         #define SET(field) sset(in->field, sizeof in->field, v)
         if      (IS("cfw"))         { if (bsnx_apply_cfw_preset(in, v)) { logf_add(log, log_sz, "unknown cfw: ", v); problems++; } }
+        else if (IS("layout"))      { int l = bsnx_layout_from_name(v); if (l < 0) { logf_add(log, log_sz, "unknown layout: ", v); problems++; } else in->layout = l; }
         else if (IS("name"))        SET(cfw_name);
         else if (IS("holder"))      SET(copyright_holder);
         else if (IS("year"))        SET(copyright_year);

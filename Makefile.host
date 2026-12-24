@@ -1,6 +1,6 @@
 # Host build of the renderer + tests (PC only). The Switch build uses the main Makefile (devkitPro).
 CORE = src/render.c src/holiday.c src/files.c
-HDRS = src/render.h src/holiday.h src/files.h src/holiday_art.h src/font437.h src/sprites.h
+HDRS = src/render.h src/holiday.h src/files.h src/holiday_art.h src/font437.h src/sprites.h src/ami_logo.h
 HOST_CFLAGS = -O2 -Wall -Wextra
 
 bsnx_cli: tools/cli.c $(CORE) $(HDRS)

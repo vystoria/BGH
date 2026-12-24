@@ -2,10 +2,12 @@
 #include "font437.h"
 #include "sprites.h"
 #include "holiday_art.h"
+#include "ami_logo.h"
 #include <stdlib.h>
 #include <string.h>
 
 #define VGA_LIGHT_GRAY 0xFFAAAAAAu   /* text attribute 07h on a real VGA card */
+#define VGA_LIGHT_RED  0xFFFF5555u   /* VGA 0Ch light red (AMI logo triangle) */
 #define WHITE          0xFFFFFFFFu
 #define BLACK          0xFF000000u
 
@@ -25,6 +27,7 @@ static void sset(char *dst, size_t n, const char *src) {
 void bsnx_info_defaults(bsnx_info *i) {
     memset(i, 0, sizeof *i);
     bsnx_apply_cfw_preset(i, "atmosphere");
+    i->layout = BSNX_LAYOUT_CLASSIC;
     sset(i->copyright_year, sizeof i->copyright_year, "2018");
     sset(i->product,     sizeof i->product,     "Nintendo Switch");
     sset(i->cpu,         sizeof i->cpu,         "Nvidia Tegra X1 SoC");
@@ -87,6 +90,15 @@ int bsnx_apply_cfw_preset(bsnx_info *i, const char *cfw) {
     if (strcmp(cfw, "atmosphere") != 0) i->cfw_version[0] = 0;
     return 0;
 }
+
+static const char *const LAYOUTS[BSNX_LAYOUT_COUNT] = { "classic", "ami" };
+
+int bsnx_layout_from_name(const char *n) {
+    for (int i = 0; i < BSNX_LAYOUT_COUNT; i++)
+        if (!strcmp(n, LAYOUTS[i])) return i;
+    return -1;
+}
+const char *bsnx_layout_name(int l) { return LAYOUTS[l >= 0 && l < BSNX_LAYOUT_COUNT ? l : 0]; }
 
 static const char *const MONITORS[BSNX_MONITOR_COUNT] = {
     "vga", "vga_mono", "green", "amber", "inverse", "custom", "halloween", "newyear" };
@@ -287,6 +299,68 @@ static void draw_year(uint32_t *fb, int year) {
                     fill_rect(fb, 960 + 65 * k + 10 * c, 290 + 10 * r, 10, 10, 0xFFFFFF55u);
 }
 
+/* ---------- AMI POST-style layout ---------- */
+/* The second layout: official AMI logo (fixed VGA red/white) and POST lines in FONT437.
+ * It deliberately ignores the classic themes (monitor, custom colours, side logo, holidays),
+ * the serial number and the free lines: it always uses the fixed AMI VGA palette. */
+static void draw_ami_logo(uint32_t *fb, int x, int y) {
+    for (int row = 0; row < AMI_LOGO_H; row++) {
+        for (uint16_t k = AMI_LOGO_ROW[row]; k < AMI_LOGO_ROW[row + 1]; k++) {
+            uint32_t v = AMI_LOGO_RUNS[k];
+            int len = (int)((v >> 9) & 0x1FFu);
+            uint32_t c = (v & (1u << 18)) ? VGA_LIGHT_RED : WHITE;
+            fill_rect(fb, x + (int)(v & 0x1FFu), y + row, len, 1, c);
+        }
+    }
+}
+
+static void render_ami(const bsnx_info *in, uint32_t *fb) {
+    render_ctx ctx = { .base = VGA_LIGHT_GRAY, .vga_logo = 0, .cut_x = 0 };
+    char line[200];
+    const int X = 24;
+
+    draw_ami_logo(fb, X, 16);
+
+    if (in->cfw_version[0]) snprintf(line, sizeof line, "%s %s", in->cfw_name, in->cfw_version);
+    else                    snprintf(line, sizeof line, "%s", in->cfw_name);
+    draw_text(&ctx, fb, line, X, 136);
+
+    snprintf(line, sizeof line, "Copyright (C) %s, %s", in->copyright_year, in->copyright_holder);
+    draw_text(&ctx, fb, line, X, 168);
+
+    if (in->board_line_set) snprintf(line, sizeof line, "%s", in->board_line);
+    else if (in->model_code[0]) snprintf(line, sizeof line, "Nintendo %s ACPI BIOS Revision %s", in->model_code, in->firmware);
+    else line[0] = 0;
+    if (line[0]) draw_text(&ctx, fb, line, X, 200);
+
+    snprintf(line, sizeof line, "%s (ver %s)", in->product, in->firmware);
+    draw_text(&ctx, fb, line, X, 232);
+
+    snprintf(line, sizeof line, "CPU : %s", in->cpu);
+    draw_text(&ctx, fb, line, X, 264);
+    draw_text(&ctx, fb, " Speed : 1.02GHz Count : 4", X, 296);
+
+    if (in->hold_enabled) {
+        snprintf(line, sizeof line, "Hold _%s_ %s to enter _%s_.", in->hold_key, in->hold_timing, in->bootloader);
+        draw_text(&ctx, fb, line, X, 344);
+    }
+
+    draw_text(&ctx, fb, "Checking NVRAM..", X, 392);
+    draw_text(&ctx, fb, "Initializing USB Controllers .. Done.", X, 424);
+    draw_text(&ctx, fb, in->memory_test, X, 456);
+
+    snprintf(line, sizeof line, "Auto-Detecting Primary Master   .. %s Internal Storage", in->emmc);
+    draw_text(&ctx, fb, line, X, 504);
+    snprintf(line, sizeof line, "Auto-Detecting Primary Slave    .. %s SD Card", in->sd);
+    draw_text(&ctx, fb, line, X, 536);
+    snprintf(line, sizeof line, "Auto-Detecting Secondary Master .. %s", in->secondary_master);
+    draw_text(&ctx, fb, line, X, 568);
+    snprintf(line, sizeof line, "Auto-Detecting Secondary Slave  .. %s", in->secondary_slave);
+    draw_text(&ctx, fb, line, X, 600);
+
+    if (in->bios_id[0]) draw_text(&ctx, fb, in->bios_id, X, 648);
+}
+
 /* ---------- the screen ---------- */
 void bsnx_render(const bsnx_info *in, uint32_t *fb) {
     char line[200];
@@ -298,6 +372,7 @@ void bsnx_render(const bsnx_info *in, uint32_t *fb) {
     };
 
     fill_rect(fb, 0, 0, BSNX_W, BSNX_H, BLACK);
+    if (in->layout == BSNX_LAYOUT_AMI) { render_ami(in, fb); return; }
 
     draw_sprite(&ctx, fb, 40, 10, 21, 29, 8, 16, 42, 58);          /* little blue man */
     switch (holiday ? BSNX_LOGO_NONE : in->side_logo) {   /* the holiday picture takes the logo's place */

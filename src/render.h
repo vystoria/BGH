@@ -15,8 +15,13 @@
 
 enum { BSNX_LOGO_NONE = 0, BSNX_LOGO_ENERGY_STAR, BSNX_LOGO_ENERGY_STAR_ATMOSPHERE, BSNX_LOGO_ATMOSPHERE };
 
+/* Layout: classic = Award-style POST with Energy Star logo and VGA themes;
+ * ami = AMI POST-style screen with the fixed VGA palette (classic themes, logos, holidays and
+ * custom/serial lines are ignored). */
+enum { BSNX_LAYOUT_CLASSIC = 0, BSNX_LAYOUT_AMI, BSNX_LAYOUT_COUNT };
+
 /* Picture style: colour VGA, monochrome VGA, green (P39) or amber (P3) phosphor, inverse, own colours,
- * or one of the holiday pictures. */
+ * or one of the holiday pictures. Classic layout only. */
 enum { BSNX_MONITOR_VGA = 0, BSNX_MONITOR_VGA_MONO, BSNX_MONITOR_GREEN, BSNX_MONITOR_AMBER,
        BSNX_MONITOR_INVERSE, BSNX_MONITOR_CUSTOM, BSNX_MONITOR_HALLOWEEN, BSNX_MONITOR_NEWYEAR, BSNX_MONITOR_COUNT };
 
@@ -25,6 +30,7 @@ enum { BSNX_MONITOR_VGA = 0, BSNX_MONITOR_VGA_MONO, BSNX_MONITOR_GREEN, BSNX_MON
 
 /* Every string is drawn exactly as given. '_' toggles white/gray like in the web tool. */
 typedef struct {
+    int layout;               /* BSNX_LAYOUT_CLASSIC or BSNX_LAYOUT_AMI                          */
     char cfw_name[48];        /* "Atmosphere"                       (line 1, top-left) */
     char cfw_version[24];     /* "1.9.5" -> line 1 becomes "Atmosphere 1.9.5"; empty = not shown        */
     char copyright_holder[48];/* "Team ReSwitched"                   (line 2)           */
@@ -65,6 +71,9 @@ void bsnx_info_defaults(bsnx_info *i);
 int  bsnx_apply_cfw_preset(bsnx_info *i, const char *cfw);
 /* "none" | "energystar" | "energystar_atmosphere" | "atmosphere" -> BSNX_LOGO_*, or -1 */
 int  bsnx_logo_from_name(const char *name);
+/* "classic" | "ami" -> BSNX_LAYOUT_*, or -1 */
+int  bsnx_layout_from_name(const char *name);
+const char *bsnx_layout_name(int layout);
 /* "vga" | "vga_mono" | "green" | "amber" | "inverse" | "custom" | "halloween" | "newyear" -> BSNX_MONITOR_*, or -1 */
 int  bsnx_monitor_from_name(const char *name);
 const char *bsnx_monitor_name(int monitor);

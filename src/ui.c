@@ -4,7 +4,7 @@
 #include <string.h>
 
 #ifndef BSNX_VERSION
-#define BSNX_VERSION "1.2.1"
+#define BSNX_VERSION "1.3.0"
 #endif
 
 #define BLUE   0xFF0000AAu
@@ -58,6 +58,7 @@ static void text(uint32_t *fb, int x, int y, const char *s, uint32_t c, int max)
 
 void ui_preview_info(const bsnx_info *info, const ui_state *s, bsnx_info *out) {
     *out = *info;
+    if (info->layout == BSNX_LAYOUT_AMI) return;   /* AMI layout: fixed palette, no classic themes */
     int season = HOL_NONE;
     if (s->row == UI_HALLOWEEN) season = HOL_HALLOWEEN;
     else if (s->row == UI_NEWYEAR) season = HOL_NEWYEAR;
@@ -66,6 +67,10 @@ void ui_preview_info(const bsnx_info *info, const ui_state *s, bsnx_info *out) {
     if (season == HOL_HALLOWEEN) out->monitor = BSNX_MONITOR_HALLOWEEN;
     if (season == HOL_NEWYEAR)   out->monitor = BSNX_MONITOR_NEWYEAR;
     if (s->year) out->newyear_year = hol_newyear_year(s->year, s->month);
+}
+
+static const char *layout_label(int layout) {
+    return layout == BSNX_LAYOUT_AMI ? "AMI POST" : "CLASSIC";
 }
 
 static const char *season_name(int season, const bsnx_info *info, char *buf, size_t n) {
@@ -122,7 +127,8 @@ static void info_page(const ui_state *s, uint32_t *fb) {
 }
 
 static int pic_same(const bsnx_info *a, const bsnx_info *b) {
-    return a->show_serial == b->show_serial &&
+    return a->layout == b->layout &&
+           a->show_serial == b->show_serial &&
            a->text_color == b->text_color &&
            a->vga_logo == b->vga_logo &&
            a->monitor == b->monitor &&
@@ -164,19 +170,24 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
                          : "UP/DOWN Select  LEFT/RIGHT Change  A Save  X Preview  Y Info  + Exit");
     frame(fb, 8, 48, 610, 576); frame(fb, 632, 48, 642, 386); frame(fb, 632, 464, 642, 160);
 
-    static const int ROW_Y[UI_ROWS] = { 96, 144, 192, 288, 320, 352, 544 };
-    static const char *LABEL[UI_ROWS] = { "Everyday style", "Boot hint", "Serial number",
+    static const int ROW_Y[UI_ROWS] = { 96, 176, 208, 240, 320, 352, 384, 544 };
+    static const char *LABEL[UI_ROWS] = { "Layout", "Everyday style", "Boot hint", "Serial number",
                                           "Switch by date", "Halloween", "New Year", "> SAVE AND APPLY" };
     const hol_cfg *h = &info->holidays;
+    const int ami = info->layout == BSNX_LAYOUT_AMI;
     char buf[64], name[24];
-    text(fb, 48, 64, "EVERY DAY", GRAY, 30);
-    text(fb, 48, 256, "HOLIDAYS", GRAY, 30);
+    text(fb, 48, 64, "LAYOUT", GRAY, 30);
+    text(fb, 48, 144, "EVERY DAY", GRAY, 30);
+    text(fb, 48, 288, "HOLIDAYS", GRAY, 30);
     rect(fb, 32, ROW_Y[s->row], 560, 32, RED);
     for (int r = 0; r < UI_ROWS; r++) {
-        int off = !h->enabled && (r == UI_HALLOWEEN || r == UI_NEWYEAR);
+        /* the classic themes (style, serial, holiday pictures) do not apply to the AMI layout */
+        int na = ami && (r == UI_STYLE || r == UI_SERIAL || r == UI_HOLIDAYS || r == UI_HALLOWEEN || r == UI_NEWYEAR);
+        int off = na || (!h->enabled && (r == UI_HALLOWEEN || r == UI_NEWYEAR));
         text(fb, 48, ROW_Y[r], LABEL[r], r == s->row ? WHITE_ : off ? GRAY : YELLOW, 30);
         if (r == UI_SAVE) continue;
-        if (r == UI_STYLE)         snprintf(buf, sizeof buf, "< %s >", season_name(HOL_NONE, info, name, sizeof name));
+        if (r == UI_LAYOUT)        snprintf(buf, sizeof buf, "< %s >", layout_label(info->layout));
+        else if (r == UI_STYLE)    snprintf(buf, sizeof buf, "< %s >", season_name(HOL_NONE, info, name, sizeof name));
         else if (r == UI_HINT)     snprintf(buf, sizeof buf, "< %s >", info->hold_enabled ? "ON" : "OFF");
         else if (r == UI_SERIAL)   snprintf(buf, sizeof buf, "< %s >", info->show_serial ? "ON" : "OFF");
         else if (r == UI_HOLIDAYS) snprintf(buf, sizeof buf, "< %s >", h->enabled ? "ON" : "OFF");
@@ -216,10 +227,16 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
 
     int season = pic.monitor == BSNX_MONITOR_HALLOWEEN ? HOL_HALLOWEEN
                : pic.monitor == BSNX_MONITOR_NEWYEAR ? HOL_NEWYEAR : HOL_NONE;
-    snprintf(buf, sizeof buf, "PREVIEW: %s", season_name(season, &pic, name, sizeof name));
-    text(fb, 672, 396, buf, YELLOW, 36);
+    if (ami) text(fb, 672, 396, "PREVIEW: AMI POST", YELLOW, 36);
+    else {
+        snprintf(buf, sizeof buf, "PREVIEW: %s", season_name(season, &pic, name, sizeof name));
+        text(fb, 672, 396, buf, YELLOW, 36);
+    }
 
-    if (!s->year) text(fb, 672, 480, "Today      : clock not set", WHITE_, 36);
+    if (ami) {
+        text(fb, 672, 480, "Style      : fixed AMI VGA", WHITE_, 36);
+        text(fb, 672, 512, "Holiday art: classic layout only", GRAY, 36);
+    } else if (!s->year) text(fb, 672, 480, "Today      : clock not set", WHITE_, 36);
     else {
         int today = h->enabled ? hol_season(h, s->month, s->day) : HOL_NONE;
         snprintf(buf, sizeof buf, "Today %02d/%02d : %s", s->month, s->day, season_name(today, info, name, sizeof name));
