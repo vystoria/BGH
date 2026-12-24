@@ -1,17 +1,17 @@
 <img src="icon.jpg" width="96" alt="">
 
-# bootscreen-vga-hekate
+# BGH
 
 [English](README.md)
 
-[![Release](https://img.shields.io/github/v/release/vystoria/bootscreen-vga-hekate)](https://github.com/vystoria/bootscreen-vga-hekate/releases/latest)
-[![License](https://img.shields.io/github/license/vystoria/bootscreen-vga-hekate)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/vystoria/BGH)](https://github.com/vystoria/BGH/releases/latest)
+[![License](https://img.shields.io/github/license/vystoria/BGH)](LICENSE)
 
 Сделай из заставки Nintendo Switch экран старого BIOS с настоящими характеристиками твоей консоли.
 
 ![Заставка в стиле BIOS с характеристиками Switch](preview.png)
 
-## [⬇ Скачать последнюю версию](https://github.com/vystoria/bootscreen-vga-hekate/releases/latest)
+## [⬇ Скачать последнюю версию](https://github.com/vystoria/BGH/releases/latest)
 
 ## Праздничные заставки
 
@@ -24,6 +24,11 @@
 ## Стили экрана
 
 ![Все восемь стилей экрана](docs/screens.png)
+
+## Что нового в 1.2.0
+
+- Проект теперь называется **BGH**. Настройки переезжают в `sd:/config/BGH/` сами, старую папку `sd:/switch/bootscreen-vga-hekate/` можно удалить.
+- Новый интерфейс в стиле BIOS Setup с превью.
 
 ## Что нового в 1.1.0
 
@@ -48,16 +53,16 @@
 
 Нужен Switch, на котором уже работают hekate и homebrew.
 
-1. Скачай `bootscreen-vga-hekate.nro` из последнего релиза.
-2. Положи в `sd:/switch/bootscreen-vga-hekate/`.
-3. Запусти из hbmenu. **X** открывает превью (**L/R** меняют стиль, **A** выбирает, **B** назад), **A** сохраняет заставку. **Y** включает и выключает праздники. Запускай из emuMMC, если нужна версия прошивки emuMMC.
+1. Скачай `BGH.nro` из последнего релиза.
+2. Положи в `sd:/switch/BGH/`.
+3. Запусти из hbmenu. **Вверх/вниз** выбирают строку, **влево/вправо** меняют значение, **A** сохраняет, **X** открывает превью на весь экран (**B** назад), **Y** показывает данные консоли, **+** выход. Запускай из emuMMC, если нужна версия прошивки emuMMC.
 4. В hekate открой **Options**, в **Auto Boot** выбери пункт, который обычно загружаешь, и задай **Boot time delay** (например, 3 секунды).
 
 Без задержки логотип только мелькнёт.
 
 ## Праздники
 
-Нажми **Y** в программе. Она сохранит обычную и праздничные картинки в `sd:/config/bootscreen-vga-hekate/auto/` и поставит маленький фоновый модуль Atmosphère. Один раз перезагрузи консоль, чтобы он запустился.
+Включи **Switch by date** и нажми **A**. Программа сохранит обычную и праздничные картинки в `sd:/config/BGH/auto/` и поставит маленький фоновый модуль Atmosphère. Один раз перезагрузи консоль, чтобы он запустился.
 
 При каждой загрузке модуль смотрит дату консоли и ставит нужную картинку. Открывать программу не нужно.
 
@@ -67,13 +72,13 @@
 - Новогодние картинки готовятся на пять лет вперёд.
 - Если положить свой `bootlogo.bmp` вручную, модуль его не тронет.
 - Праздничный рисунок занимает место бокового логотипа, а длинные `line1`…`line4` обрезаются примерно на 38 символах.
-- Что модуль сделал в последний раз, записано в `sd:/config/bootscreen-vga-hekate/module.log`.
+- Что модуль сделал в последний раз, записано в `sd:/config/BGH/module.log`.
 
-Чтобы выключить, нажми **Y** ещё раз. Чтобы удалить модуль совсем, удали `sd:/atmosphere/contents/4200000000B007AE/`. Если после установки консоль плохо загружается, удали эту папку, вставив SD-карту в ПК.
+Чтобы выключить, поставь **Switch by date** в OFF и нажми **A**. Чтобы удалить модуль совсем, удали `sd:/atmosphere/contents/4200000000B007AE/`. Если после установки консоль плохо загружается, удали эту папку, вставив SD-карту в ПК.
 
 ## Настройки
 
-При первом запуске создаётся `sd:/config/bootscreen-vga-hekate/config.ini`. После правки запусти программу снова и нажми **A**.
+При первом запуске создаётся `sd:/config/BGH/config.ini`. После правки запусти программу снова и нажми **A**.
 
 - Только латиница.
 - Комментарии пиши отдельной строкой, начиная с `#`.
@@ -105,7 +110,7 @@ line2 = Press _DEL_ to enter SETUP
 | `bios_id` | авто | Нижняя строка-идентификатор. Пустое значение скрывает её. |
 | `monitor` | `vga` | `vga`, `vga_mono`, `green`, `amber`, `inverse`, `custom`, `halloween`, `newyear` |
 | `color`, `highlight`, `background`, `logo_color` | серый, белый, чёрный, серый | Цвета для `monitor = custom`: название цвета VGA (`light_red`, `brown`, `light_cyan`…) или `#RRGGBB` |
-| `holidays` | `off` | Менять праздничные заставки по дате (`on` или `off`, то же, что **Y**) |
+| `holidays` | `off` | Менять праздничные заставки по дате (`on` или `off`, то же, что **Switch by date**) |
 | `halloween_dates` | `10-24..11-01` | `ММ-ДД..ММ-ДД`, оба дня включительно |
 | `newyear_dates` | `12-20..01-10` | `ММ-ДД..ММ-ДД`, можно через Новый год |
 | `hold` | `1` | Показывать подсказку «Hold …» (`1` или `0`) |
@@ -142,3 +147,5 @@ line2 = Press _DEL_ to enter SETUP
 ## Благодарности и лицензия
 
 C-порт веб-генератора [bootscreennx](https://github.com/KnivezOfficial/bootscreennx), который работает прямо на консоли. См. [LICENSE](LICENSE) и [THIRD_PARTY.md](THIRD_PARTY.md). Проект не связан с Nintendo.
+
+<p align="center"><img src="docs/vibecoded.jpg" width="480" alt="Absolute vibecoded"></p>
