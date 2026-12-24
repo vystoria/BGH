@@ -43,7 +43,7 @@ APP_TITLE	:=	Bootscreen VGA hekate
 APP_AUTHOR	:=	vystoria
 # Bumping the version only changes a compiler flag, and make does not track flags:
 # run `make clean` first, or the old version string stays inside the already-built objects.
-APP_VERSION	:=	1.0.1
+APP_VERSION	:=	1.1.0
 SOURCES		:=	src nx
 DATA		:=	data
 INCLUDES	:=	src

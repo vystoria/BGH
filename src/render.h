@@ -13,6 +13,9 @@
 
 enum { BSNX_LOGO_NONE = 0, BSNX_LOGO_ENERGY_STAR, BSNX_LOGO_ENERGY_STAR_ATMOSPHERE, BSNX_LOGO_ATMOSPHERE };
 
+/* Which monitor the picture imitates: colour VGA, monochrome VGA, green (P39) or amber (P3) phosphor. */
+enum { BSNX_MONITOR_VGA = 0, BSNX_MONITOR_VGA_MONO, BSNX_MONITOR_GREEN, BSNX_MONITOR_AMBER, BSNX_MONITOR_COUNT };
+
 /* Every string is drawn exactly as given. '_' toggles white/gray like in the web tool. */
 typedef struct {
     char cfw_name[48];        /* "Atmosphere"                       (line 1, top-left) */
@@ -38,6 +41,7 @@ typedef struct {
     char bios_id[72];         /* "12/10/26-T210B01-HEG001-23.5.0-00", bottom line Award style; empty = skipped */
     int  vga_logo;            /* 1 = recolour the pure #0000FF/#FFFF00/#00FF00 pixels of the logos to VGA bright blue/yellow/green */
     int  board_line_set, bios_id_set;   /* set when config.ini gave a value: compose() then leaves it alone */
+    int  monitor;             /* BSNX_MONITOR_*                                          */
     int  side_logo;           /* BSNX_LOGO_*                                             */
     int  hold_enabled;        /* draw the "Hold ... to enter ..." line                   */
     char hold_key[24];        /* "VOL DOWN"                                              */
@@ -51,6 +55,9 @@ void bsnx_info_defaults(bsnx_info *i);
 int  bsnx_apply_cfw_preset(bsnx_info *i, const char *cfw);
 /* "none" | "energystar" | "energystar_atmosphere" | "atmosphere" -> BSNX_LOGO_*, or -1 */
 int  bsnx_logo_from_name(const char *name);
+/* "vga" | "vga_mono" | "green" | "amber" -> BSNX_MONITOR_*, or -1 */
+int  bsnx_monitor_from_name(const char *name);
+const char *bsnx_monitor_name(int monitor);
 
 /* Builds board_line and bios_id from model_code / soc_code / build_date / firmware (unless set from config). */
 void bsnx_compose_lines(bsnx_info *i);

@@ -82,6 +82,18 @@ int main(void) {
     f = fopen("own.bmp", "wb"); fputs("BM, some other picture", f); fclose(f);
     assert(!bsnx_is_own_bmp("own.bmp") && !bsnx_is_own_bmp("missing.bmp"));
     remove("own.bmp");
+    /* 8. Monitors: names, config key, colours */
+    const char *t8 = "monitor = amber\n";
+    bsnx_info_defaults(&a);
+    f = fmemopen((void *)t8, strlen(t8), "r");
+    p = bsnx_config_apply(f, &a, out, sizeof out, log, sizeof log); fclose(f);
+    assert(p == 0 && a.monitor == BSNX_MONITOR_AMBER && bsnx_monitor_from_name("cga") == -1);
+    bsnx_render(&a, fb);
+    for (int i = 0; i < BSNX_W * BSNX_H; i++) assert((fb[i] & 255) == 0);              /* amber has no blue */
+    a.monitor = BSNX_MONITOR_GREEN; bsnx_render(&a, fb);
+    for (int i = 0; i < BSNX_W * BSNX_H; i++) assert((fb[i] & 0x00FF0000u) == 0);      /* green has no red */
+    a.monitor = BSNX_MONITOR_VGA_MONO; bsnx_render(&a, fb);
+    for (int i = 0; i < BSNX_W * BSNX_H; i++) assert(((fb[i] >> 16) & 255) == (fb[i] & 255));
     puts("config_test OK");
     return 0;
 }

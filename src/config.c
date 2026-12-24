@@ -15,6 +15,7 @@ const char BSNX_DEFAULT_CONFIG[] =
 "# product = Nintendo Switch   (default: Nintendo Switch / Lite / OLED, from the console)\n"
 "# cpu = Nvidia Tegra X1+ SoC  (default: from the console model)\n"
 "# logo = energystar       (none | energystar | energystar_atmosphere | atmosphere)\n"
+"# monitor = vga           (vga | vga_mono | green | amber)\n"
 "hold = 1\n"
 "hold_key = VOL DOWN\n"
 "hold_timing = on boot     (on boot | now)\n"
@@ -87,6 +88,7 @@ int bsnx_config_apply(FILE *f, bsnx_info *in, char *out_path, size_t out_sz, cha
         else if (IS("holder"))      SET(copyright_holder);
         else if (IS("year"))        SET(copyright_year);
         else if (IS("logo"))        { int l = bsnx_logo_from_name(v); if (l < 0) { logf_add(log, log_sz, "unknown logo: ", v); problems++; } else in->side_logo = l; }
+        else if (IS("monitor"))     { int mon = bsnx_monitor_from_name(v); if (mon < 0) { logf_add(log, log_sz, "unknown monitor: ", v); problems++; } else in->monitor = mon; }
         else if (IS("hold")) { int b = parse_bool(v); if (b < 0) { logf_add(log, log_sz, "use 1 or 0 for: ", k); problems++; } else in->hold_enabled = b; }
         else if (IS("hold_key"))    SET(hold_key);
         else if (IS("hold_timing")) SET(hold_timing);

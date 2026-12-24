@@ -21,7 +21,7 @@
 #define DEFAULT_OUT  "sdmc:/bootloader/bootlogo.bmp"
 
 #ifndef BSNX_VERSION            /* set from APP_VERSION in the Makefile */
-#define BSNX_VERSION "1.0.1"
+#define BSNX_VERSION "1.1.0"
 #endif
 
 static uint32_t g_fb[BSNX_W * BSNX_H];   /* 3.5 MB, lives in .bss */
@@ -277,6 +277,43 @@ static int generate(const bsnx_info *info, const char *out, char *msg, size_t ms
     return 0;
 }
 
+/* Full-screen preview (the picture is exactly the handheld screen size). L/R change the monitor, B goes back.
+ * Returns 0 if the system asked the app to close, 1 otherwise; *failed is set if the screen could not be opened. */
+static int preview(bsnx_info *info, PadState *pad, int *failed) {
+    int running = 1;
+    consoleExit(NULL);
+
+    Framebuffer fb;
+    *failed = R_FAILED(framebufferCreate(&fb, nwindowGetDefault(), BSNX_W, BSNX_H, PIXEL_FORMAT_RGBA_8888, 2));
+    if (!*failed) {
+        *failed = R_FAILED(framebufferMakeLinear(&fb));
+        int redraw = 1;
+        while (!*failed && (running = appletMainLoop())) {
+            padUpdate(pad);
+            u64 down = padGetButtonsDown(pad);
+            if (down & HidNpadButton_B) break;
+            if (down & (HidNpadButton_R | HidNpadButton_AnyRight)) { info->monitor = (info->monitor + 1) % BSNX_MONITOR_COUNT; redraw = 1; }
+            if (down & (HidNpadButton_L | HidNpadButton_AnyLeft))  { info->monitor = (info->monitor + BSNX_MONITOR_COUNT - 1) % BSNX_MONITOR_COUNT; redraw = 1; }
+            if (redraw) { bsnx_render(info, g_fb); redraw = 0; }
+
+            u32 stride;
+            u8 *dst = (u8 *)framebufferBegin(&fb, &stride);
+            for (int y = 0; y < BSNX_H; y++) {
+                u32 *row = (u32 *)(dst + (size_t)y * stride);
+                for (int x = 0; x < BSNX_W; x++) {
+                    uint32_t c = g_fb[y * BSNX_W + x];              /* 0xAARRGGBB -> screen RGBA */
+                    row[x] = RGBA8_MAXALPHA((c >> 16) & 255, (c >> 8) & 255, c & 255);
+                }
+            }
+            framebufferEnd(&fb);
+        }
+        framebufferClose(&fb);
+    }
+
+    consoleInit(NULL);
+    return running;
+}
+
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     consoleInit(NULL);
@@ -303,15 +340,15 @@ int main(int argc, char **argv) {
         consoleClear();
         printf("bootscreen-vga-hekate " BSNX_VERSION "\n\n");
         printf("Detected from this console:\n%s\n", report);
-        printf("Will draw:\n  %s%s%s / Copyright (C) %s, %s\n  %s (ver %s) / %s\n  memory %s, internal %s, SD %s, secondary: %s\n  board: %s\n  id   : %s\n  output: %s\n",
+        printf("Will draw:\n  %s%s%s / Copyright (C) %s, %s\n  %s (ver %s) / %s\n  memory %s, internal %s, SD %s, secondary: %s\n  board: %s\n  id   : %s\n  monitor: %s\n  output: %s\n",
                info.cfw_name, info.cfw_version[0] ? " " : "", info.cfw_version, info.copyright_year, info.copyright_holder,
                info.product, info.firmware, info.cpu, info.memory_test, info.emmc, info.sd, info.secondary_master,
-               info.board_line[0] ? info.board_line : "(none)", info.bios_id[0] ? info.bios_id : "(none)", out);
+               info.board_line[0] ? info.board_line : "(none)", info.bios_id[0] ? info.bios_id : "(none)", bsnx_monitor_name(info.monitor), out);
         if (made_default) printf("Created default config: %s\n", CONFIG_PATH);
         else if (!cf)     printf("Could not read %s\n", CONFIG_PATH);
         if (problems)     printf("Config problems:\n%s\n", log);
         printf("\nhekate: Options > Auto Boot > your usual entry, Boot time delay = 3 (otherwise the logo only flashes).\n");
-        printf("\n[A] generate bootlogo     [+] exit\n\n%s\n", status);
+        printf("\n[A] generate bootlogo     [X] preview (L/R monitor, B back)     [+] exit\n\n%s\n", status);
         consoleUpdate(NULL);
 
         /* wait for a button */
@@ -320,6 +357,12 @@ int main(int argc, char **argv) {
             padUpdate(&pad);
             u64 down = padGetButtonsDown(&pad);
             if (down & HidNpadButton_Plus) { done = 1; pressed = 1; }
+            else if (down & HidNpadButton_X) {
+                int failed = 0;
+                if (!preview(&info, &pad, &failed)) done = 1;
+                snprintf(status, sizeof status, failed ? "Could not open the preview" : "");
+                pressed = 1;
+            }
             else if (down & HidNpadButton_A) {
                 snprintf(status, sizeof status, "Working...");
                 printf("\n%s\n", status); consoleUpdate(NULL);

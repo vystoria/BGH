@@ -69,6 +69,29 @@ int bsnx_apply_cfw_preset(bsnx_info *i, const char *cfw) {
     return 0;
 }
 
+static const char *const MONITORS[BSNX_MONITOR_COUNT] = { "vga", "vga_mono", "green", "amber" };
+
+int bsnx_monitor_from_name(const char *n) {
+    for (int i = 0; i < BSNX_MONITOR_COUNT; i++)
+        if (!strcmp(n, MONITORS[i])) return i;
+    return -1;
+}
+const char *bsnx_monitor_name(int m) { return MONITORS[m >= 0 && m < BSNX_MONITOR_COUNT ? m : 0]; }
+
+/* Brightness = 30% red + 59% green + 11% blue (VGA gray-scale summing), then tinted like the tube. */
+static void apply_monitor(uint32_t *fb, int monitor) {
+    static const uint8_t TINT[BSNX_MONITOR_COUNT][3] = {
+        {255, 255, 255}, {255, 255, 255}, {0, 255, 140}, {255, 176, 0},
+    };
+    if (monitor <= BSNX_MONITOR_VGA || monitor >= BSNX_MONITOR_COUNT) return;
+    const uint8_t *t = TINT[monitor];
+    for (int i = 0; i < BSNX_W * BSNX_H; i++) {
+        uint32_t c = fb[i];
+        uint32_t y = (30 * ((c >> 16) & 255) + 59 * ((c >> 8) & 255) + 11 * (c & 255) + 50) / 100;
+        fb[i] = 0xFF000000u | (y * t[0] + 127) / 255 << 16 | (y * t[1] + 127) / 255 << 8 | (y * t[2] + 127) / 255;
+    }
+}
+
 int bsnx_logo_from_name(const char *n) {
     if (!strcmp(n, "none"))                  return BSNX_LOGO_NONE;
     if (!strcmp(n, "energystar"))            return BSNX_LOGO_ENERGY_STAR;
@@ -200,6 +223,8 @@ void bsnx_render(const bsnx_info *in, uint32_t *fb) {
         draw_text(fb, line, 16, in->bios_id[0] ? BSNX_H - 72 : BSNX_H - 40);
     }
     if (in->bios_id[0]) draw_text(fb, in->bios_id, 16, BSNX_H - 40);
+
+    apply_monitor(fb, in->monitor);
 }
 
 /* ---------- Hekate bootlogo BMP ---------- */

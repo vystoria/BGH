@@ -24,7 +24,7 @@ You need a Switch that can already run hekate and homebrew.
 
 1. Download `bootscreen-vga-hekate.nro` from the latest release.
 2. Copy it to `sd:/switch/bootscreen-vga-hekate/`.
-3. Open it from hbmenu and press **A**. Run it from emuMMC if you want the emuMMC firmware version.
+3. Open it from hbmenu. Press **X** to preview (**L/R** change the monitor, **B** goes back), then **A** to save. Run it from emuMMC if you want the emuMMC firmware version.
 4. In hekate, open **Options**, set **Auto Boot** to the entry you normally use, and set **Boot time delay** (for example, 3 seconds).
 
 Without the delay the logo only flashes.
@@ -61,6 +61,7 @@ line2 = Press _DEL_ to enter SETUP
 | `secondary_slave` | `None` | Any text |
 | `board_line` | auto | BIOS revision line. Empty hides it. |
 | `bios_id` | auto | Bottom ID line. Empty hides it. |
+| `monitor` | `vga` | `vga`, `vga_mono`, `green`, `amber` |
 | `hold` | `1` | Show the “Hold …” hint (`1` or `0`) |
 | `hold_key` | `VOL DOWN` | Button in the hint |
 | `hold_timing` | `on boot` | `on boot` or `now` |

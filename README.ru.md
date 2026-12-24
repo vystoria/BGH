@@ -24,7 +24,7 @@
 
 1. Скачай `bootscreen-vga-hekate.nro` из последнего релиза.
 2. Положи в `sd:/switch/bootscreen-vga-hekate/`.
-3. Запусти из hbmenu и нажми **A**. Запускай из emuMMC, если нужна версия прошивки emuMMC.
+3. Запусти из hbmenu. **X** открывает превью (**L/R** меняют монитор, **B** назад), **A** сохраняет. Запускай из emuMMC, если нужна версия прошивки emuMMC.
 4. В hekate открой **Options**, в **Auto Boot** выбери пункт, который обычно загружаешь, и задай **Boot time delay** (например, 3 секунды).
 
 Без задержки логотип только мелькнёт.
@@ -61,6 +61,7 @@ line2 = Press _DEL_ to enter SETUP
 | `secondary_slave` | `None` | Любой текст |
 | `board_line` | авто | Строка BIOS Revision. Пустое значение скрывает её. |
 | `bios_id` | авто | Нижняя строка-идентификатор. Пустое значение скрывает её. |
+| `monitor` | `vga` | `vga`, `vga_mono`, `green`, `amber` |
 | `hold` | `1` | Показывать подсказку «Hold …» (`1` или `0`) |
 | `hold_key` | `VOL DOWN` | Кнопка в подсказке |
 | `hold_timing` | `on boot` | `on boot` или `now` |
