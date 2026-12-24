@@ -7,10 +7,14 @@
 /* Reads "key=value" lines (# or ; start a comment) and applies them on top of *info.
  * Keys: cfw name holder year version product cpu logo hold hold_key hold_timing bootloader
  *       memory firmware emmc sd secondary_master secondary_slave show_serial board_line
- *       bios_id line1 line2 line3 line4 output
+ *       bios_id line1 line2 line3 line4 output monitor color highlight background logo_color
+ *       holidays halloween_dates newyear_dates
  * 'output' goes to out_path. Problems (unknown key, bad value) are appended to log as text lines.
  * Returns the number of problems. */
 int bsnx_config_apply(FILE *f, bsnx_info *info, char *out_path, size_t out_path_sz, char *log, size_t log_sz);
+
+/* Saves one setting into the file. Returns 0 on success. */
+int bsnx_config_set(const char *path, const char *key, const char *value);
 
 /* Text of the default config.ini that the app writes on first start. */
 extern const char BSNX_DEFAULT_CONFIG[];

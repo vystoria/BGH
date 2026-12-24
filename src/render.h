@@ -7,14 +7,21 @@
 #pragma once
 #include <stdint.h>
 #include <stdio.h>
+#include "holiday.h"
+#include "files.h"
 
 #define BSNX_W 1280
 #define BSNX_H 720
 
 enum { BSNX_LOGO_NONE = 0, BSNX_LOGO_ENERGY_STAR, BSNX_LOGO_ENERGY_STAR_ATMOSPHERE, BSNX_LOGO_ATMOSPHERE };
 
-/* Which monitor the picture imitates: colour VGA, monochrome VGA, green (P39) or amber (P3) phosphor. */
-enum { BSNX_MONITOR_VGA = 0, BSNX_MONITOR_VGA_MONO, BSNX_MONITOR_GREEN, BSNX_MONITOR_AMBER, BSNX_MONITOR_COUNT };
+/* Picture style: colour VGA, monochrome VGA, green (P39) or amber (P3) phosphor, inverse, own colours,
+ * or one of the holiday pictures. */
+enum { BSNX_MONITOR_VGA = 0, BSNX_MONITOR_VGA_MONO, BSNX_MONITOR_GREEN, BSNX_MONITOR_AMBER,
+       BSNX_MONITOR_INVERSE, BSNX_MONITOR_CUSTOM, BSNX_MONITOR_HALLOWEEN, BSNX_MONITOR_NEWYEAR, BSNX_MONITOR_COUNT };
+
+/* holiday art starts here; text lines next to it are cut at this column */
+#define BSNX_ART_X 650
 
 /* Every string is drawn exactly as given. '_' toggles white/gray like in the web tool. */
 typedef struct {
@@ -42,6 +49,9 @@ typedef struct {
     int  vga_logo;            /* 1 = recolour the pure #0000FF/#FFFF00/#00FF00 pixels of the logos to VGA bright blue/yellow/green */
     int  board_line_set, bios_id_set;   /* set when config.ini gave a value: compose() then leaves it alone */
     int  monitor;             /* BSNX_MONITOR_*                                          */
+    uint32_t custom_text, custom_highlight, custom_background, custom_logo;   /* for monitor = custom */
+    int  newyear_year;        /* big number on the New Year picture; 0 = not shown, compose() takes it from build_date */
+    hol_cfg holidays;         /* automatic holiday pictures                              */
     int  side_logo;           /* BSNX_LOGO_*                                             */
     int  hold_enabled;        /* draw the "Hold ... to enter ..." line                   */
     char hold_key[24];        /* "VOL DOWN"                                              */
@@ -55,9 +65,11 @@ void bsnx_info_defaults(bsnx_info *i);
 int  bsnx_apply_cfw_preset(bsnx_info *i, const char *cfw);
 /* "none" | "energystar" | "energystar_atmosphere" | "atmosphere" -> BSNX_LOGO_*, or -1 */
 int  bsnx_logo_from_name(const char *name);
-/* "vga" | "vga_mono" | "green" | "amber" -> BSNX_MONITOR_*, or -1 */
+/* "vga" | "vga_mono" | "green" | "amber" | "inverse" | "custom" | "halloween" | "newyear" -> BSNX_MONITOR_*, or -1 */
 int  bsnx_monitor_from_name(const char *name);
 const char *bsnx_monitor_name(int monitor);
+/* One of the 16 VGA colour names or "#RRGGBB" -> 0xAARRGGBB in *out. Returns 0, or -1 if not a colour. */
+int  bsnx_color_from_name(const char *name, uint32_t *out);
 
 /* Builds board_line and bios_id from model_code / soc_code / build_date / firmware (unless set from config). */
 void bsnx_compose_lines(bsnx_info *i);
@@ -68,6 +80,3 @@ void bsnx_render(const bsnx_info *info, uint32_t *fb);
 /* Write fb as Hekate bootlogo: rotated 90 deg CCW (=> 720x1280), 32-bit BGRA, bottom-up, 54-byte header.
  * Streams row by row, needs only a 2.8 KB scratch buffer. Returns 0 on success. */
 int  bsnx_write_bootlogo_bmp(FILE *f, const uint32_t *fb);
-
-/* 1 if the file is a picture written by bsnx_write_bootlogo_bmp(), so it is not an original to back up. */
-int bsnx_is_own_bmp(const char *path);

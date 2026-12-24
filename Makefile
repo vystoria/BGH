@@ -47,7 +47,8 @@ APP_VERSION	:=	1.1.0
 SOURCES		:=	src nx
 DATA		:=	data
 INCLUDES	:=	src
-#ROMFS	:=	romfs
+# romfs holds the holiday module (built from sysmodule/), the app installs it from there
+ROMFS	:=	romfs
 
 #---------------------------------------------------------------------------------
 # options for code generation
@@ -160,18 +161,25 @@ ifneq ($(ROMFS),)
 	export NROFLAGS += --romfsdir=$(CURDIR)/$(ROMFS)
 endif
 
-.PHONY: $(BUILD) clean all
+.PHONY: $(BUILD) clean all module
 
 #---------------------------------------------------------------------------------
 all: $(BUILD)
 
-$(BUILD):
+module:
+	@$(MAKE) --no-print-directory -C $(CURDIR)/sysmodule
+	@mkdir -p $(CURDIR)/$(ROMFS)
+	@cp $(CURDIR)/sysmodule/bsnx-holiday.nsp $(CURDIR)/$(ROMFS)/exefs.nsp
+
+$(BUILD): module
 	@[ -d $@ ] || mkdir -p $@
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
 
 #---------------------------------------------------------------------------------
 clean:
 	@echo clean ...
+	@$(MAKE) --no-print-directory -C $(CURDIR)/sysmodule clean
+	@rm -fr $(ROMFS)
 ifeq ($(strip $(APP_JSON)),)
 	@rm -fr $(BUILD) $(TARGET).nro $(TARGET).nacp $(TARGET).elf
 else

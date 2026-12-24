@@ -3,6 +3,8 @@
  * C port of the bootscreennx web generator (KnivezOfficial/bootscreennx, MIT).
  * Reads everything it can from the console (model, firmware, real eMMC / SD size, RAM, Atmosphere version,
  * emuMMC type, clock), renders the old-school BIOS screen and writes it as a Hekate bootlogo.
+ * With holidays on it also prepares the holiday pictures and installs the small background module
+ * (sysmodule/) that swaps them in by date.
  */
 #include <switch.h>
 #include <stdarg.h>
@@ -16,9 +18,10 @@
 #include "render.h"
 #include "config.h"
 
-#define CONFIG_DIR   "sdmc:/config/bootscreen-vga-hekate"
-#define CONFIG_PATH  CONFIG_DIR "/config.ini"
-#define DEFAULT_OUT  "sdmc:/bootloader/bootlogo.bmp"
+#define MODULE_ID    "4200000000B007AE"                 /* must match sysmodule/config.json */
+#define MODULE_DIR   "sdmc:/atmosphere/contents/" MODULE_ID
+#define MODULE_FLAG  MODULE_DIR "/flags/boot2.flag"
+#define NEWYEAR_AHEAD 5                                 /* New Year pictures prepared in advance */
 
 #ifndef BSNX_VERSION            /* set from APP_VERSION in the Makefile */
 #define BSNX_VERSION "1.1.0"
@@ -49,7 +52,6 @@ static void size_label(unsigned long long bytes, char *out, size_t n) {
 }
 
 static int dir_exists(const char *p) { struct stat st; return stat(p, &st) == 0 && S_ISDIR(st.st_mode); }
-static int file_exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
 
 /* Total DRAM the system manages = sum of the four physical memory pools. Rounded up to a standard size. */
 static int probe_memory(bsnx_info *info, char *report, size_t rsz) {
@@ -228,8 +230,8 @@ static void probe_system(bsnx_info *info, char *report, size_t rsz) {
 
 static int write_default_config(void) {
     mkdir("sdmc:/config", 0777);
-    mkdir(CONFIG_DIR, 0777);
-    FILE *f = fopen(CONFIG_PATH, "w");
+    mkdir(BSNX_APP_DIR, 0777);
+    FILE *f = fopen(BSNX_CONFIG_PATH, "w");
     if (!f) return -1;
     fputs(BSNX_DEFAULT_CONFIG, f);
     fclose(f);
@@ -244,43 +246,113 @@ static void mkdir_parents(const char *path) {
         if (*p == '/') { *p = 0; mkdir(buf, 0777); *p = '/'; }
 }
 
-/* tmp file -> keep the very first original as .bak -> swap in the new one */
-static int generate(const bsnx_info *info, const char *out, char *msg, size_t msz) {
-    char tmp[300], bak[300], old[300];
-    snprintf(tmp, sizeof tmp, "%s.tmp", out);
-    snprintf(bak, sizeof bak, "%s.bak", out);
-    snprintf(old, sizeof old, "%s.old", out);
-
+/* Renders into <path>.tmp and moves it over <path>.
+ * on_screen: it replaces the boot logo, so a picture that is not ours is kept as .bak first. */
+static int write_picture(const bsnx_info *info, const char *path, int on_screen, char *msg, size_t msz) {
+    char tmp[300];
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
     bsnx_render(info, g_fb);
-
-    mkdir_parents(out);
+    mkdir_parents(path);
     FILE *f = fopen(tmp, "wb");
     if (!f) { snprintf(msg, msz, "cannot create %s (does the folder exist?)", tmp); return -1; }
     setvbuf(f, NULL, _IOFBF, 64 * 1024);
     int rc = bsnx_write_bootlogo_bmp(f, g_fb);
     if (fclose(f) != 0) rc = -1;
     if (rc) { remove(tmp); snprintf(msg, msz, "write failed (SD full or write-protected?)"); return -1; }
-
-    if (file_exists(out) && !file_exists(bak) && !bsnx_is_own_bmp(out)) {
-        if (rename(out, bak) != 0) { remove(tmp); snprintf(msg, msz, "could not back up the old file"); return -1; }
-    }
-    /* FAT cannot rename over an existing file: park the current one, put the new one in place, drop the parked copy */
-    remove(old);
-    if (file_exists(out) && rename(out, old) != 0) { remove(tmp); snprintf(msg, msz, "could not replace the old file"); return -1; }
-    if (rename(tmp, out) != 0) {
-        if (file_exists(old)) rename(old, out);          /* put the previous picture back */
-        snprintf(msg, msz, "could not move the new file into place (%s kept)", tmp);
-        return -1;
-    }
-    remove(old);
-    snprintf(msg, msz, "OK -> %s", out);
+    if (on_screen && bsnx_keep_foreign(path)) { remove(tmp); snprintf(msg, msz, "could not back up the old file"); return -1; }
+    if (bsnx_replace_file(tmp, path)) { remove(tmp); snprintf(msg, msz, "could not replace %s", path); return -1; }
     return 0;
 }
 
-/* Full-screen preview (the picture is exactly the handheld screen size). L/R change the monitor, B goes back.
- * Returns 0 if the system asked the app to close, 1 otherwise; *failed is set if the screen could not be opened. */
-static int preview(bsnx_info *info, PadState *pad, int *failed) {
-    int running = 1;
+/* Copies the module from inside the .nro to the Atmosphere folder and switches it on. */
+static int module_install(void) {
+    if (!dir_exists("sdmc:/atmosphere")) return -1;
+    if (R_FAILED(romfsInit())) return -1;
+    mkdir("sdmc:/atmosphere/contents", 0777);
+    mkdir(MODULE_DIR, 0777);
+    mkdir(MODULE_DIR "/flags", 0777);
+    int rc = 0;
+    if (!bsnx_same_file("romfs:/exefs.nsp", MODULE_DIR "/exefs.nsp"))
+        rc = bsnx_copy_file("romfs:/exefs.nsp", MODULE_DIR "/exefs.nsp");
+    romfsExit();
+    if (rc) return -1;
+    FILE *f = fopen(MODULE_DIR "/toolbox.json", "w");           /* name shown by module managers */
+    if (f) { fputs("{ \"name\": \"Bootscreen holidays\", \"tid\": \"" MODULE_ID "\", \"requires_reboot\": true }\n", f); fclose(f); }
+    f = fopen(MODULE_FLAG, "w");
+    if (!f) return -1;
+    return fclose(f) ? -1 : 0;
+}
+
+static int today(int *year, int *month, int *day) {
+    time_t t = time(NULL);
+    struct tm *tm = localtime(&t);
+    if (!tm || tm->tm_year + 1900 < 2020) return 0;             /* clock not set */
+    *year = tm->tm_year + 1900; *month = tm->tm_mon + 1; *day = tm->tm_mday;
+    return 1;
+}
+
+static void working(const char *what) { printf("  %s...\n", what); consoleUpdate(NULL); }
+
+/* Puts the right picture on screen. With holidays on it first prepares every picture the module picks from. */
+static void apply(const bsnx_info *base, const char *out, char *msg, size_t msz) {
+    int year = 0, month = 0, day = 0, dated = today(&year, &month, &day);
+    bsnx_info pic = *base;
+    if (dated) pic.newyear_year = hol_newyear_year(year, month);
+
+    if (!base->holidays.enabled) {
+        remove(MODULE_FLAG);
+        if (!write_picture(&pic, out, 1, msg, msz)) snprintf(msg, msz, "OK -> %s", out);
+        return;
+    }
+
+    mkdir(BSNX_AUTO_DIR, 0777);
+    char path[300];
+    bsnx_info p = pic;
+    working("everyday picture");
+    hol_picture_path(path, sizeof path, BSNX_AUTO_DIR, HOL_NONE, 0);
+    if (write_picture(&p, path, 0, msg, msz)) return;
+    working("Halloween picture");
+    p.monitor = BSNX_MONITOR_HALLOWEEN;
+    hol_picture_path(path, sizeof path, BSNX_AUTO_DIR, HOL_HALLOWEEN, 0);
+    if (write_picture(&p, path, 0, msg, msz)) return;
+    if (dated) {
+        working("New Year pictures");
+        p.monitor = BSNX_MONITOR_NEWYEAR;
+        for (int k = 0; k < NEWYEAR_AHEAD; k++) {
+            p.newyear_year = hol_newyear_year(year, month) + k;
+            hol_picture_path(path, sizeof path, BSNX_AUTO_DIR, HOL_NEWYEAR, p.newyear_year);
+            if (write_picture(&p, path, 0, msg, msz)) return;
+        }
+    }
+
+    int season = dated ? hol_season(&base->holidays, month, day) : HOL_NONE;
+    if (season == HOL_HALLOWEEN) pic.monitor = BSNX_MONITOR_HALLOWEEN;
+    if (season == HOL_NEWYEAR)   pic.monitor = BSNX_MONITOR_NEWYEAR;
+    if (write_picture(&pic, out, 1, msg, msz)) return;
+
+    if (module_install()) snprintf(msg, msz, "Picture saved, but the holiday module could not be installed (needs Atmosphere).");
+    else snprintf(msg, msz, "OK -> %s\nHoliday module installed. Reboot once to start it.", out);
+}
+
+static void set_holidays(bsnx_info *info, int on, const char *out, char *msg, size_t msz) {
+    if (bsnx_config_set(BSNX_CONFIG_PATH, "holidays", on ? "on" : "off")) {
+        snprintf(msg, msz, "could not save %s", BSNX_CONFIG_PATH);
+        return;
+    }
+    info->holidays.enabled = on;
+    if (!on) {
+        remove(MODULE_FLAG);
+        /* take a holiday picture off the screen, but never touch a picture that is not ours */
+        if (bsnx_file_exists(out) && !bsnx_is_own_bmp(out)) { snprintf(msg, msz, "Holidays off."); return; }
+    }
+    apply(info, out, msg, msz);
+}
+
+/* Full-screen preview (the picture is exactly the handheld screen size). L/R change the style,
+ * A keeps it (saved in config.ini), B goes back without changes. Returns 0 if the system asked the app to close, 1 otherwise; *failed is set if the screen could not be opened. */
+static int preview(bsnx_info *info, PadState *pad, int *failed, int *keep) {
+    int running = 1, before = info->monitor;
+    *keep = 0;
     consoleExit(NULL);
 
     Framebuffer fb;
@@ -292,6 +364,7 @@ static int preview(bsnx_info *info, PadState *pad, int *failed) {
             padUpdate(pad);
             u64 down = padGetButtonsDown(pad);
             if (down & HidNpadButton_B) break;
+            if (down & HidNpadButton_A) { *keep = 1; break; }
             if (down & (HidNpadButton_R | HidNpadButton_AnyRight)) { info->monitor = (info->monitor + 1) % BSNX_MONITOR_COUNT; redraw = 1; }
             if (down & (HidNpadButton_L | HidNpadButton_AnyLeft))  { info->monitor = (info->monitor + BSNX_MONITOR_COUNT - 1) % BSNX_MONITOR_COUNT; redraw = 1; }
             if (redraw) { bsnx_render(info, g_fb); redraw = 0; }
@@ -309,6 +382,7 @@ static int preview(bsnx_info *info, PadState *pad, int *failed) {
         }
         framebufferClose(&fb);
     }
+    if (!*keep) info->monitor = before;
 
     consoleInit(NULL);
     return running;
@@ -324,16 +398,17 @@ int main(int argc, char **argv) {
     bsnx_info info;
     bsnx_info_defaults(&info);
     char report[1536], log[512], out[256], status[400] = "";
-    snprintf(out, sizeof out, "%s", DEFAULT_OUT);
+    snprintf(out, sizeof out, "%s", BSNX_DEFAULT_OUT);
 
     probe_system(&info, report, sizeof report);
 
     int problems = 0, made_default = 0;
-    if (!file_exists(CONFIG_PATH)) { made_default = (write_default_config() == 0); }
-    FILE *cf = fopen(CONFIG_PATH, "r");
+    if (!bsnx_file_exists(BSNX_CONFIG_PATH)) { made_default = (write_default_config() == 0); }
+    FILE *cf = fopen(BSNX_CONFIG_PATH, "r");
     log[0] = 0;
     if (cf) { problems = bsnx_config_apply(cf, &info, out, sizeof out, log, sizeof log); fclose(cf); }
     bsnx_compose_lines(&info);
+    if (info.holidays.enabled) module_install();                 /* brings the module up to date after an app update */
 
     int done = 0;
     while (appletMainLoop() && !done) {
@@ -344,11 +419,15 @@ int main(int argc, char **argv) {
                info.cfw_name, info.cfw_version[0] ? " " : "", info.cfw_version, info.copyright_year, info.copyright_holder,
                info.product, info.firmware, info.cpu, info.memory_test, info.emmc, info.sd, info.secondary_master,
                info.board_line[0] ? info.board_line : "(none)", info.bios_id[0] ? info.bios_id : "(none)", bsnx_monitor_name(info.monitor), out);
-        if (made_default) printf("Created default config: %s\n", CONFIG_PATH);
-        else if (!cf)     printf("Could not read %s\n", CONFIG_PATH);
+        int y = 0, m = 0, d = 0;
+        int season = today(&y, &m, &d) ? hol_season(&info.holidays, m, d) : HOL_NONE;
+        printf("  holidays: %s%s\n", info.holidays.enabled ? "ON" : "OFF",
+               season == HOL_NEWYEAR ? " (New Year time now)" : season == HOL_HALLOWEEN ? " (Halloween time now)" : "");
+        if (made_default) printf("Created default config: %s\n", BSNX_CONFIG_PATH);
+        else if (!cf)     printf("Could not read %s\n", BSNX_CONFIG_PATH);
         if (problems)     printf("Config problems:\n%s\n", log);
         printf("\nhekate: Options > Auto Boot > your usual entry, Boot time delay = 3 (otherwise the logo only flashes).\n");
-        printf("\n[A] generate bootlogo     [X] preview (L/R monitor, B back)     [+] exit\n\n%s\n", status);
+        printf("\n[A] save bootlogo   [X] style (L/R, A keep, B back)   [Y] holidays   [+] exit\n\n%s\n", status);
         consoleUpdate(NULL);
 
         /* wait for a button */
@@ -358,15 +437,24 @@ int main(int argc, char **argv) {
             u64 down = padGetButtonsDown(&pad);
             if (down & HidNpadButton_Plus) { done = 1; pressed = 1; }
             else if (down & HidNpadButton_X) {
-                int failed = 0;
-                if (!preview(&info, &pad, &failed)) done = 1;
-                snprintf(status, sizeof status, failed ? "Could not open the preview" : "");
+                int failed = 0, keep = 0;
+                if (!preview(&info, &pad, &failed, &keep)) done = 1;
+                if (failed) snprintf(status, sizeof status, "Could not open the preview");
+                else if (!keep) status[0] = 0;
+                else if (bsnx_config_set(BSNX_CONFIG_PATH, "monitor", bsnx_monitor_name(info.monitor)))
+                    snprintf(status, sizeof status, "could not save the style to config.ini");
+                else snprintf(status, sizeof status, "Style saved. Press A to put it on screen.");
                 pressed = 1;
             }
             else if (down & HidNpadButton_A) {
                 snprintf(status, sizeof status, "Working...");
                 printf("\n%s\n", status); consoleUpdate(NULL);
-                generate(&info, out, status, sizeof status);
+                apply(&info, out, status, sizeof status);
+                pressed = 1;
+            }
+            else if (down & HidNpadButton_Y) {
+                printf("\nWorking...\n"); consoleUpdate(NULL);
+                set_holidays(&info, !info.holidays.enabled, out, status, sizeof status);
                 pressed = 1;
             }
             consoleUpdate(NULL);

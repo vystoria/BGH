@@ -11,7 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Run tests
-        run: make -f Makefile.host config_test && ./config_test
+        run: |
+          make -f Makefile.host config_test holiday_test bsnx_cli
+          ./config_test
+          ./holiday_test
+          python3 -m pip install --break-system-packages pillow
+          python3 test/holiday_compare.py
 
   build:
     runs-on: ubuntu-latest
@@ -25,7 +30,7 @@ jobs:
         run: dkp-pacman -Sy --noconfirm --needed switch-dev
 
       - name: Build
-        run: make -j2
+        run: make
 
       - name: Put the file where it belongs on the SD card
         run: |

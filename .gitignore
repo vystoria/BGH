@@ -5,3 +5,10 @@ build/
 bsnx_cli
 config_test
 test/reference/out/
+romfs/
+sysmodule/build/
+*.nsp
+*.nso
+*.npdm
+holiday_test
+__pycache__/

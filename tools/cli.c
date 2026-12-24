@@ -28,6 +28,11 @@ int main(int argc, char **argv) {
         else if (!strcmp(k, "holder"))     S(copyright_holder);
         else if (!strcmp(k, "version"))    S(cfw_version);
         else if (!strcmp(k, "monitor"))    { int m = bsnx_monitor_from_name(v); if (m < 0) return 3; in.monitor = m; }
+        else if (!strcmp(k, "newyear_year")) in.newyear_year = atoi(v);
+        else if (!strcmp(k, "custom_color")) { if (bsnx_color_from_name(v, &in.custom_text)) return 3; }
+        else if (!strcmp(k, "highlight"))  { if (bsnx_color_from_name(v, &in.custom_highlight)) return 3; }
+        else if (!strcmp(k, "background")) { if (bsnx_color_from_name(v, &in.custom_background)) return 3; }
+        else if (!strcmp(k, "logo_color")) { if (bsnx_color_from_name(v, &in.custom_logo)) return 3; }
         else if (!strcmp(k, "vga_logo"))   in.vga_logo = atoi(v);
         else if (!strcmp(k, "color"))      in.text_color = 0xFF000000u | (uint32_t)strtoul(v, 0, 16);
         else if (!strcmp(k, "model_code")) S(model_code);

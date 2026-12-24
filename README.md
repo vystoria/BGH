@@ -1,3 +1,5 @@
+<img src="icon.jpg" width="96" alt="">
+
 # bootscreen-vga-hekate
 
 [Русский](README.ru.md)
@@ -11,12 +13,36 @@ Turn your Nintendo Switch boot logo into an old-school BIOS screen with your con
 
 ## [⬇ Download the latest release](https://github.com/vystoria/bootscreen-vga-hekate/releases/latest)
 
+## Holiday screens
+
+| Halloween | New Year |
+|---|---|
+| ![Halloween boot screen](docs/halloween.png) | ![New Year boot screen](docs/newyear.png) |
+
+The big year changes by itself: in December it shows the coming year, in January the current one.
+
+## Screen styles
+
+![All eight screen styles](docs/screens.png)
+
+## What’s new in 1.1.0
+
+- Halloween and New Year screens with automatic switching by date.
+- New styles: monochrome VGA, green, amber, inverse, custom colors.
+- Full-screen preview, and the chosen style is remembered.
+- The app has its own icon.
+- Fixed: a boot logo you replaced by hand is no longer overwritten without a backup.
+- Fixed: the app no longer saves its own picture as the backup of your logo.
+- Fixed: very long lines and a BOM in `config.ini`.
+
 ## Features
 
 - Runs on the console. No PC or website needed.
+- Halloween and New Year screens that can switch on by themselves.
+- Eight screen styles with a full-screen preview.
 - Reads the model, firmware, memory, storage, SD card, Atmosphère version and emuMMC type.
 - Lets you change the logo, the texts and add your own lines.
-- Backs up your original boot logo.
+- Never throws away a boot logo you made or had before: it is kept as a backup.
 
 ## Install
 
@@ -24,10 +50,26 @@ You need a Switch that can already run hekate and homebrew.
 
 1. Download `bootscreen-vga-hekate.nro` from the latest release.
 2. Copy it to `sd:/switch/bootscreen-vga-hekate/`.
-3. Open it from hbmenu. Press **X** to preview (**L/R** change the monitor, **B** goes back), then **A** to save. Run it from emuMMC if you want the emuMMC firmware version.
+3. Open it from hbmenu. Press **X** to preview (**L/R** change the style, **A** keeps it, **B** goes back), then **A** to save the boot logo. Press **Y** to turn holidays on or off. Run it from emuMMC if you want the emuMMC firmware version.
 4. In hekate, open **Options**, set **Auto Boot** to the entry you normally use, and set **Boot time delay** (for example, 3 seconds).
 
 Without the delay the logo only flashes.
+
+## Holidays
+
+Press **Y** in the app. It saves your everyday picture and the holiday pictures to `sd:/config/bootscreen-vga-hekate/auto/` and installs a small Atmosphère background module. Reboot once to start it.
+
+On every boot the module checks the console date and puts the matching picture in place, so you don’t need to open the app.
+
+- hekate shows the logo before the module runs, so a change is visible from the **next** boot.
+- It works when you boot into Atmosphère.
+- The pictures are made in advance. After a firmware or Atmosphère update, or after editing `config.ini`, open the app and press **A**. The date in the bottom line is the day the picture was made.
+- New Year pictures are prepared for five years ahead.
+- If you put your own `bootlogo.bmp` there by hand, the module leaves it alone.
+- The holiday art takes the place of the side logo, and long `line1`…`line4` are cut at about 38 characters.
+- What the module did last is written to `sd:/config/bootscreen-vga-hekate/module.log`.
+
+Press **Y** again to turn it off. To remove the module completely, delete `sd:/atmosphere/contents/4200000000B007AE/`. If the console has trouble booting after installing it, delete that folder with the SD card in a PC.
 
 ## Settings
 
@@ -61,7 +103,11 @@ line2 = Press _DEL_ to enter SETUP
 | `secondary_slave` | `None` | Any text |
 | `board_line` | auto | BIOS revision line. Empty hides it. |
 | `bios_id` | auto | Bottom ID line. Empty hides it. |
-| `monitor` | `vga` | `vga`, `vga_mono`, `green`, `amber` |
+| `monitor` | `vga` | `vga`, `vga_mono`, `green`, `amber`, `inverse`, `custom`, `halloween`, `newyear` |
+| `color`, `highlight`, `background`, `logo_color` | gray, white, black, gray | Colors for `monitor = custom`: a VGA color name (`light_red`, `brown`, `light_cyan`…) or `#RRGGBB` |
+| `holidays` | `off` | Switch holiday screens by date (`on` or `off`, same as **Y**) |
+| `halloween_dates` | `10-24..11-01` | `MM-DD..MM-DD`, both days included |
+| `newyear_dates` | `12-20..01-10` | `MM-DD..MM-DD`, may cross New Year |
 | `hold` | `1` | Show the “Hold …” hint (`1` or `0`) |
 | `hold_key` | `VOL DOWN` | Button in the hint |
 | `hold_timing` | `on boot` | `on boot` or `now` |
@@ -74,12 +120,12 @@ line2 = Press _DEL_ to enter SETUP
 
 ## Restore the old logo
 
-In `sd:/bootloader/`, delete `bootlogo.bmp` and rename `bootlogo.bmp.bak` to `bootlogo.bmp`. The backup exists only if you had a logo before.
+Turn holidays off first. In `sd:/bootloader/`, delete `bootlogo.bmp` and rename `bootlogo.bmp.bak` to `bootlogo.bmp`. Later pictures of your own are kept as `.bak2`, `.bak3` and so on. A backup exists only if you had a logo before.
 
 ## FAQ
 
 **Does the picture update by itself?**
-No. It is a static image. Run the app again after a firmware or Atmosphère update.
+Only the holidays do. The specs are a still picture: run the app again after a firmware or Atmosphère update.
 
 **A value is wrong. What can I do?**
 Set it by hand in `config.ini`, for example `sd = 512G`.
@@ -89,7 +135,9 @@ Only if you set `show_serial = 1`. Keep that in mind before sharing photos.
 
 ## Build
 
-Install [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `switch-dev`, then run `make`.
+Install [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `switch-dev`, then run `make`. It builds the module from `sysmodule/` and packs it into the `.nro`.
+
+The holiday drawings are in `art/`. After changing one, run `python3 tools/gen_holidays.py` (needs Pillow) and update the matching picture in `docs/`. PC tests: `make -f Makefile.host holiday_test && ./holiday_test`.
 
 ## Credits and license
 
