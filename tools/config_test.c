@@ -151,10 +151,30 @@ int main(void) {
     ui_change(&a, &u, 1, 0);  assert(a.monitor == BSNX_MONITOR_VGA && u.dirty);
     ui_change(&a, &u, -1, 0); assert(a.monitor == BSNX_MONITOR_BLUE);
     ui_change(&a, &u, 0, 1);  assert(u.row == UI_HINT);
+    int star = a.ami_energystar;
+    ui_change(&a, &u, 0, 1);  assert(u.row == UI_ESTAR);
+    ui_change(&a, &u, 1, 0);  assert(a.ami_energystar == !star);
     ui_change(&a, &u, 0, 1);  assert(u.row == UI_SAVE);
     ui_change(&a, &u, 0, 1);  assert(u.row == UI_LAYOUT);
     ui_change(&a, &u, 1, 0);  assert(a.layout == BSNX_LAYOUT_CLASSIC && u.row == UI_LAYOUT);
     ui_change(&a, &u, -1, 0); assert(a.layout == BSNX_LAYOUT_AMI);
+    a.layout = BSNX_LAYOUT_CLASSIC; u.row = UI_HINT;
+    ui_change(&a, &u, 0, 1);  assert(u.row == UI_SERIAL);
+    /* 13. AMI Energy Star: off by default, drawn only in the top right corner, long lines stop before it */
+    bsnx_info_defaults(&a); assert(!a.ami_energystar);
+    a.layout = BSNX_LAYOUT_AMI;
+    memset(a.copyright_holder, 'W', sizeof a.copyright_holder - 1);
+    memset(a.cfw_name, 'W', sizeof a.cfw_name - 1);
+    bsnx_render(&a, fb);
+    const char *t13 = "ami_energystar = 1\n";
+    f = fmemopen((void *)t13, strlen(t13), "r");
+    p = bsnx_config_apply(f, &a, out, sizeof out, log, sizeof log); fclose(f);
+    assert(p == 0 && a.ami_energystar);
+    bsnx_render(&a, fb2);
+    assert(memcmp(fb, fb2, sizeof fb));
+    for (int y = 0; y < BSNX_H; y++)
+        for (int x = 0; x < BSNX_W; x++)
+            if (x < 960 || y >= 200) assert(fb[y * BSNX_W + x] == fb2[y * BSNX_W + x] || (x + 18 > 960 && y >= 136));
     /* 12. the holiday module never replaces an AMI picture */
     f = fopen("m.ini", "w"); assert(f); fputs("holidays = on\nlayout = ami\n", f); fclose(f);
     hol_cfg hc; hol_load_config("m.ini", &hc, out, sizeof out);

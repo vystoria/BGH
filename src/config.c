@@ -1,5 +1,4 @@
 #include "config.h"
-#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -21,6 +20,7 @@ const char BSNX_DEFAULT_CONFIG[] =
 "# cpu = Nvidia Tegra X1+ SoC  (default: from the console model)\n"
 "# cpu_speed = 1.02GHz     (ami only; default: current CPU clock from the system)\n"
 "# cpu_count = 4           (ami only)\n"
+"# ami_energystar = 1      (ami only: Energy Star logo in the top right corner)\n"
 "# logo = energystar       (classic only: none | energystar | energystar_atmosphere | atmosphere)\n"
 "# monitor = vga           (vga | vga_mono | green | amber | inverse | blue; classic only: halloween | newyear)\n"
 "# Your own colours for monitor = blue: a VGA colour name (light_red, brown, cyan...) or #RRGGBB\n"
@@ -77,12 +77,6 @@ static int is_printable_ascii(const char *s) {
     return 1;
 }
 
-static char *rtrim(char *s) {
-    size_t len = strlen(s);
-    while (len > 0 && isspace((unsigned char)s[len - 1])) s[--len] = 0;
-    return s;
-}
-
 static int is_free_text_key(const char *k) {
     return !strcmp(k, "output") || !strcmp(k, "line1") || !strcmp(k, "line2") ||
            !strcmp(k, "line3") || !strcmp(k, "line4");
@@ -93,14 +87,11 @@ int bsnx_config_apply(FILE *f, bsnx_info *in, char *out_path, size_t out_sz, cha
     if (log && log_sz) log[0] = 0;
     if (!f || !in) return 0;
     while ((r = hol_read_line(f, line, sizeof line)) != 0) {
-        int kind = hol_split_kv(line, &k, &v, 0);
+        int kind = hol_split_kv(line, &k, &v);
         if (kind == 0) continue;                     /* a comment may be as long as it likes */
         if (r == 2) { logf_add(log, log_sz, "line is too long: ", k); problems++; continue; }
         if (kind < 0) { logf_add(log, log_sz, "line without '=': ", k); problems++; continue; }
-        if (!is_free_text_key(k)) {
-            char *hint = strstr(v, "  (");
-            if (hint) { *hint = 0; rtrim(v); }
-        }
+        if (!is_free_text_key(k)) hol_strip_hint(v);
         /* "version =   (long hint)" uncommented from the template means an empty value */
         if (!strcmp(k, "version") && v[0] == '(') v = "";
         if (strcmp(k, "output") && !is_printable_ascii(v)) {
@@ -138,6 +129,7 @@ int bsnx_config_apply(FILE *f, bsnx_info *in, char *out_path, size_t out_sz, cha
         else if (IS("cpu_count"))   SET(cpu_count);
         else if (IS("secondary_master")) SET(secondary_master);
         else if (IS("secondary_slave"))  SET(secondary_slave);
+        else if (IS("ami_energystar")) { int b = hol_parse_bool(v); if (b < 0) { logf_add(log, log_sz, "use 1 or 0 for: ", k); problems++; } else in->ami_energystar = b; }
         else if (IS("show_serial")) { int b = hol_parse_bool(v); if (b < 0) { logf_add(log, log_sz, "use 1 or 0 for: ", k); problems++; } else in->show_serial = b; }
         else if (IS("board_line"))  { SET(board_line); in->board_line_set = 1; }
         else if (IS("bios_id"))     { SET(bios_id);    in->bios_id_set = 1; }
@@ -192,7 +184,7 @@ int bsnx_config_set_many(const char *path, const bsnx_config_kv *pairs, size_t c
         if (at_line_start) {
             char copy[256];
             memcpy(copy, line, n + 1);
-            if (hol_split_kv(copy, &k, &v, 0) == 1) {
+            if (hol_split_kv(copy, &k, &v) == 1) {
                 for (size_t i = 0; i < count; i++) {
                     if (!strcmp(k, pairs[i].key)) {
                         if (!done[i]) fprintf(out, "%s = %s\n", pairs[i].key, pairs[i].value);
@@ -227,9 +219,4 @@ int bsnx_config_set_many(const char *path, const bsnx_config_kv *pairs, size_t c
     if (!bad && bsnx_replace_file(tmp, path) == 0) return 0;
     remove(tmp);
     return -1;
-}
-
-int bsnx_config_set(const char *path, const char *key, const char *value) {
-    bsnx_config_kv kv = { key, value };
-    return bsnx_config_set_many(path, &kv, 1);
 }

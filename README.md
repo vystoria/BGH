@@ -44,6 +44,11 @@ With **AMI POST** selected the app menu switches to an **Aptio Setup Utility** s
 
 The `Speed` line shows the CPU clock read from the system when you save (so an overclock shows up). The core count is 4: the system only reports the 3 cores an app may use.
 
+## What’s new in 1.4.0
+
+- Optional Energy Star logo on the AMI POST screen (**Energy Star** in the menu).
+- Code cleanup.
+
 ## What’s new in 1.3.1
 
 - The AMI menu now works like the classic one (**Left/Right** change, **A** saves) and has a preview.
@@ -133,6 +138,7 @@ line2 = Press _DEL_ to enter SETUP
 | `cpu` | auto | Processor line |
 | `cpu_speed` | auto | `Speed` line of the AMI layout. Default: current CPU clock read from the system |
 | `cpu_count` | `4` | CPU cores on the AMI layout |
+| `ami_energystar` | `0` | AMI layout only: Energy Star logo in the top right corner (`1` or `0`, **Energy Star** in the menu) |
 | `memory` | auto | Memory test line |
 | `emmc` | auto | Internal storage size |
 | `sd` | auto | SD card size |

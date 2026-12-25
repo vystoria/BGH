@@ -28,11 +28,10 @@ int  hol_newyear_year(int year, int month);
 
 /* Reads one line. 0 = end of file, 1 = ok, 2 = longer than the buffer (the rest is skipped). */
 int  hol_read_line(FILE *f, char *line, size_t n);
-/* Splits "key = value" in place; when strip_hint != 0, drops a trailing "  (hint)".
- * 0 = empty or comment, 1 = key/value, -1 = no '='. */
-int  hol_split_kv(char *line, char **key, char **value, int strip_hint);
-/* Convenience wrapper with strip_hint = 1 (matches the shipped template comments). */
-int  hol_split_line(char *line, char **key, char **value);
+/* Splits "key = value" in place. 0 = empty or comment, 1 = key/value, -1 = no '='. */
+int  hol_split_kv(char *line, char **key, char **value);
+/* Drops a trailing "  (hint)" copied from the config template, e.g. "on boot     (on boot | now)". */
+void hol_strip_hint(char *value);
 /* Reads only what the module needs: holiday keys and output. */
 void hol_load_config(const char *config_path, hol_cfg *c, char *out_path, size_t out_sz);
 

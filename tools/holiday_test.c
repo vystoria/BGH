@@ -41,8 +41,8 @@ int main(void) {
     /* 2. saving a setting keeps everything else, including very long comments */
     char text[800] = "# "; memset(text + 2, 'x', 500); strcpy(text + 502, "\n# holidays = off\nmonitor = vga\nmonitor=green\nline1 = a");
     write_text("c.ini", text);
-    assert(!bsnx_config_set("c.ini", "monitor", "amber"));
-    assert(!bsnx_config_set("c.ini", "holidays", "on"));
+    const bsnx_config_kv set[] = { { "monitor", "amber" }, { "holidays", "on" } };
+    assert(!bsnx_config_set_many("c.ini", set, 2));
     const char *got = read_text("c.ini");
     assert(strstr(got, "xxxx\n# holidays = off\nmonitor = amber\nline1 = a\nholidays = on\n"));
     assert(!strstr(got, "green"));

@@ -26,10 +26,6 @@
 #define MODULE_LOG    BSNX_APP_DIR "/module.log"
 #define NEWYEAR_AHEAD 5                                  /* New Year pictures prepared in advance */
 
-#ifndef BSNX_VERSION            /* set from APP_VERSION in the Makefile */
-#define BSNX_VERSION "1.3.1"
-#endif
-
 static uint32_t g_fb[BSNX_W * BSNX_H];        /* picture being written / screen */
 static uint32_t g_scratch[BSNX_W * BSNX_H];   /* preview source */
 
@@ -101,15 +97,22 @@ static void probe_cpu(bsnx_info *info, char *report, size_t rsz) {
     } else rep(report, rsz, "  CPU clock     : could not read (using %s)\n", info->cpu_speed);
 }
 
-/* Current date from the console clock for bios_id (ignored if the clock is obviously unset). */
-static int probe_date(bsnx_info *info, char *report, size_t rsz) {
+static int today(int *year, int *month, int *day) {
     time_t t = time(NULL);
     struct tm *tm = localtime(&t);
     if (!tm) return 0;
-    int year = tm->tm_year + 1900;
-    if (year < 2017 || year > 2099) return 0;      /* Switch launched in 2017 */
+    int y = tm->tm_year + 1900;
+    if (y < 2020 || y > 2099) return 0;                         /* clock not set or invalid */
+    *year = y; *month = tm->tm_mon + 1; *day = tm->tm_mday;
+    return 1;
+}
+
+/* Current date from the console clock for bios_id. */
+static int probe_date(bsnx_info *info, char *report, size_t rsz) {
+    int year, month, day;
+    if (!today(&year, &month, &day)) return 0;
     snprintf(info->build_date, sizeof info->build_date, "%02u/%02u/%02u",
-             (unsigned)(tm->tm_mon + 1) % 100u, (unsigned)tm->tm_mday % 100u, (unsigned)year % 100u);
+             (unsigned)month % 100u, (unsigned)day % 100u, (unsigned)year % 100u);
     rep(report, rsz, "  date          : %s\n", info->build_date);
     return 1;
 }
@@ -244,9 +247,8 @@ static void probe_system(bsnx_info *info, char *report, size_t rsz) {
 
     /* --- CFW --- */
     const char *cfw = "atmosphere";
-    if (is_ams) cfw = "atmosphere";
-    else if (dir_exists("sdmc:/ReiNX")) cfw = "reinx";
-    else if (dir_exists("sdmc:/sxos"))  cfw = "sxos";
+    if (!is_ams && dir_exists("sdmc:/ReiNX"))     cfw = "reinx";
+    else if (!is_ams && dir_exists("sdmc:/sxos")) cfw = "sxos";
     bsnx_apply_cfw_preset(info, cfw);
     if (is_ams) snprintf(info->cfw_version, sizeof info->cfw_version, "%s", amsver);
     rep(report, rsz, "  CFW           : %s%s%s\n", info->cfw_name, is_ams ? " " : "", is_ams ? amsver : "");
@@ -342,18 +344,8 @@ static int module_install(void) {
     return 0;
 }
 
-static int today(int *year, int *month, int *day) {
-    time_t t = time(NULL);
-    struct tm *tm = localtime(&t);
-    if (!tm) return 0;
-    int y = tm->tm_year + 1900;
-    if (y < 2020 || y > 2099) return 0;                         /* clock not set or invalid */
-    *year = y; *month = tm->tm_mon + 1; *day = tm->tm_mday;
-    return 1;
-}
-
 /* Puts the right picture on screen. With holidays on (classic layout only) it first prepares every
- * picture the module picks from. The AMI layout is always a single fixed-palette picture, so there
+ * picture the module picks from. The AMI layout is always a single picture, so there
  * the holiday module is switched off and its log cleared even if holidays = on in config.ini.
  * Returns: 0 = OK, 1 = saved with warning, -1 = error. */
 static int apply(const bsnx_info *base, const char *out, char *msg, size_t msz) {
@@ -397,11 +389,11 @@ static int apply(const bsnx_info *base, const char *out, char *msg, size_t msz) 
     if (install_picture(active, out, msg, msz)) return -1;
 
     if (module_install()) {
-        snprintf(msg, msz, "Picture saved, holiday module not installed (needs Atmosphere).");
+        snprintf(msg, msz, "Saved, but module not installed.\nThe holiday module needs Atmosphere.");
         return 1;
     }
     if (!dated) {
-        snprintf(msg, msz, "Saved (clock not set: New Year pictures skipped).\nReboot once to start holiday module.");
+        snprintf(msg, msz, "Saved, but the clock is not set.\nNew Year pictures were skipped. Reboot once to start the holiday module.");
         return 1;
     }
     snprintf(msg, msz, "OK -> %s\nHoliday module installed. Reboot once to start it.", out);
@@ -425,7 +417,7 @@ static int save(const bsnx_info *info, const char *out, char *msg, size_t msz) {
         snprintf(msg, msz, "could not create config.ini");
         return -1;
     }
-    bsnx_config_kv kvs[5];
+    bsnx_config_kv kvs[6];
     size_t n = 0;
     kvs[n].key = "layout";       kvs[n].value = bsnx_layout_name(info->layout); n++;
     if (info->monitor < BSNX_MONITOR_HALLOWEEN) {
@@ -433,6 +425,7 @@ static int save(const bsnx_info *info, const char *out, char *msg, size_t msz) {
     }
     kvs[n].key = "hold";        kvs[n].value = info->hold_enabled ? "1" : "0"; n++;
     kvs[n].key = "show_serial"; kvs[n].value = info->show_serial ? "1" : "0"; n++;
+    kvs[n].key = "ami_energystar"; kvs[n].value = info->ami_energystar ? "1" : "0"; n++;
     kvs[n].key = "holidays";    kvs[n].value = info->holidays.enabled ? "on" : "off"; n++;
 
     if (bsnx_config_set_many(BSNX_CONFIG_PATH, kvs, n)) {
