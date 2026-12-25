@@ -21,7 +21,7 @@ enum { BSNX_LOGO_NONE = 0, BSNX_LOGO_ENERGY_STAR, BSNX_LOGO_ENERGY_STAR_ATMOSPHE
 enum { BSNX_LAYOUT_CLASSIC = 0, BSNX_LAYOUT_AMI, BSNX_LAYOUT_COUNT };
 
 /* Picture style: colour VGA, monochrome VGA, green (P39) or amber (P3) phosphor, inverse, own colours,
- * or one of the holiday pictures. Classic layout only. */
+ * or one of the holiday pictures (classic layout only; the AMI layout takes the colour themes). */
 enum { BSNX_MONITOR_VGA = 0, BSNX_MONITOR_VGA_MONO, BSNX_MONITOR_GREEN, BSNX_MONITOR_AMBER,
        BSNX_MONITOR_INVERSE, BSNX_MONITOR_BLUE, BSNX_MONITOR_HALLOWEEN, BSNX_MONITOR_NEWYEAR, BSNX_MONITOR_COUNT };
 
@@ -61,6 +61,7 @@ typedef struct {
     int  newyear_year;        /* big number on the New Year picture; 0 = not shown, compose() takes it from build_date */
     hol_cfg holidays;         /* automatic holiday pictures                              */
     int  side_logo;           /* BSNX_LOGO_*                                             */
+    int  ami_energystar;      /* AMI layout: Energy Star logo in the top right corner    */
     int  hold_enabled;        /* draw the "Hold ... to enter ..." line                   */
     char hold_key[24];        /* "VOL DOWN"                                              */
     char hold_timing[16];     /* "on boot" / "now"                                       */

@@ -14,7 +14,7 @@
 typedef struct {
     uint32_t base;
     int vga_logo;
-    int cut_x;                       /* 0 = no limit; else text at y >= 496 stops before this column */
+    int cut_x, cut_y;                /* cut_x != 0: text at y >= cut_y stops before column cut_x */
 } render_ctx;
 
 /* ---------- little helpers ---------- */
@@ -123,6 +123,7 @@ static void apply_monitor(uint32_t *fb, int monitor) {
     const uint8_t *t = TINT[monitor];
     for (int i = 0; i < BSNX_W * BSNX_H; i++) {
         uint32_t c = fb[i];
+        if (c == BLACK) continue;                     /* most of the screen, stays black */
         uint32_t y = (30u * ((c >> 16) & 255u) + 59u * ((c >> 8) & 255u) + 11u * (c & 255u) + 50u) / 100u;
         uint32_t r = (y * t[0] + 127u) / 255u;
         uint32_t g = (y * t[1] + 127u) / 255u;
@@ -178,39 +179,30 @@ static void draw_sprite(const render_ctx *ctx, uint32_t *fb, int sx, int sy, int
     int j1 = dy + dh > BSNX_H ? BSNX_H - dy : dh;
     if (i0 >= i1 || j0 >= j1 || dw <= 0 || dh <= 0) return;
 
-    /* precompute source X column once instead of dividing per row */
-    uint16_t scol_buf[320];
-    int use_lut = (dw <= (int)(sizeof scol_buf / sizeof scol_buf[0]));
-    if (use_lut) {
-        for (int i = i0; i < i1; i++)
-            scol_buf[i] = (uint16_t)(sx + (int)(((2L * i + 1) * sw - 1) / (2L * dw)));
-    }
+    uint16_t scol[320];                        /* source column of every destination column */
+    if (dw > (int)(sizeof scol / sizeof scol[0])) return;
+    for (int i = i0; i < i1; i++) scol[i] = (uint16_t)(sx + (int)(((2L * i + 1) * sw - 1) / (2L * dw)));
 
     for (int j = j0; j < j1; j++) {
         int srow = sy + (int)(((2L * j + 1) * sh - 1) / (2L * dh));
         const uint8_t *src_row = &SPRITES_RGBA[(size_t)srow * SPRITES_W * 4];
         uint32_t *dst_row = &fb[(size_t)(dy + j) * BSNX_W + dx];
         for (int i = i0; i < i1; i++) {
-            int scol = use_lut ? scol_buf[i] : (sx + (int)(((2L * i + 1) * sw - 1) / (2L * dw)));
-            const uint8_t *p = &src_row[(size_t)scol * 4];
-            uint32_t a = p[3], r = p[0], g = p[1], b = p[2];
+            const uint8_t *p = &src_row[(size_t)scol[i] * 4];
+            uint32_t r = p[0], g = p[1], b = p[2];     /* the sheet is fully opaque */
             if (ctx->vga_logo) {   /* the logos use pure 8-bit primaries; a VGA text-mode screen only has the bright 16-colour versions */
                 if      (r == 0x00 && g == 0x00 && b == 0xFF) { r = 0x55; g = 0x55; b = 0xFF; }   /* bright blue   (09h) */
                 else if (r == 0xFF && g == 0xFF && b == 0x00) { r = 0xFF; g = 0xFF; b = 0x55; }   /* bright yellow (0Eh) */
                 else if (r == 0x00 && g == 0xFF && b == 0x00) { r = 0x55; g = 0xFF; b = 0x55; }   /* bright green  (0Ah) */
             }
-            if (a == 255) {
-                dst_row[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
-            } else if (a) { /* source-over (only matters if the sheet ever gets transparency) */
-                uint32_t dv = dst_row[i];
-                uint32_t dr = (dv >> 16) & 255u, dg = (dv >> 8) & 255u, db = dv & 255u;
-                dr = (r * a + dr * (255u - a) + 127u) / 255u;
-                dg = (g * a + dg * (255u - a) + 127u) / 255u;
-                db = (b * a + db * (255u - a) + 127u) / 255u;
-                dst_row[i] = 0xFF000000u | (dr << 16) | (dg << 8) | db;
-            }
+            dst_row[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
         }
     }
+}
+
+static void draw_energy_star(const render_ctx *ctx, uint32_t *fb) {
+    draw_sprite(ctx, fb, 0, 0, 133, 84, 966, 16, 266, 168);
+    fill_rect(fb, 1040, 36, 50, 60, BLACK);                /* hide the blue man inside the logo */
 }
 
 /* One glyph at 32px = every font pixel becomes 2x2. Glyph box is 9x16 font pixels -> 18x32 px, top-aligned at y. */
@@ -243,7 +235,7 @@ static void draw_text(const render_ctx *ctx, uint32_t *fb, const char *text, int
     int pos = 0;
     for (const unsigned char *p = (const unsigned char *)text; *p; p++) {
         if (*p == '_') { cur = (cur == WHITE) ? base : WHITE; continue; }
-        if (ctx->cut_x && y >= 496 && x + pos * 16 + 18 > ctx->cut_x) break;
+        if (ctx->cut_x && y >= ctx->cut_y && x + pos * 16 + 18 > ctx->cut_x) break;
         if (x + pos * 16 >= BSNX_W) break;
         draw_glyph(fb, x + pos * 16, y, *p, cur);
         pos++;
@@ -258,7 +250,7 @@ static void draw_textf(const render_ctx *ctx, uint32_t *fb, int x, int y, const 
 
 /* ---------- colour themes and holiday pictures ---------- */
 /* repaint the finished VGA picture: background, text, highlights, logos */
-static void apply_theme(uint32_t *fb, const bsnx_info *in) {
+static void apply_theme(uint32_t *fb, const bsnx_info *in, uint32_t normal) {   /* normal = text colour drawn */
     uint32_t bg = BLACK, text, hi, logo;
     switch (in->monitor) {
         case BSNX_MONITOR_INVERSE:   bg = VGA_LIGHT_GRAY; text = BLACK; hi = WHITE; logo = BLACK; break;
@@ -268,7 +260,6 @@ static void apply_theme(uint32_t *fb, const bsnx_info *in) {
                                      hi = in->custom_highlight;  logo = in->custom_logo; break;
         default: return;
     }
-    uint32_t normal = in->text_color ? in->text_color : VGA_LIGHT_GRAY;
     for (int i = 0; i < BSNX_W * BSNX_H; i++) {
         uint32_t c = fb[i];
         fb[i] = c == BLACK ? bg : c == normal ? text : c == WHITE ? hi : logo;
@@ -305,7 +296,7 @@ static void draw_year(uint32_t *fb, int year) {
 
 /* ---------- AMI POST-style layout ---------- */
 /* The second layout: official AMI logo and POST lines in FONT437. It takes the colour theme
- * (monitor) but ignores holiday pictures, the side logo, the serial number and the free lines. */
+ * (monitor) and an optional Energy Star logo, but no holiday pictures, serial number or free lines. */
 static void draw_ami_logo(uint32_t *fb, int x, int y, uint32_t triangle, uint32_t wordmark) {
     for (int row = 0; row < AMI_LOGO_H; row++) {
         for (uint16_t k = AMI_LOGO_ROW[row]; k < AMI_LOGO_ROW[row + 1]; k++) {
@@ -317,11 +308,15 @@ static void draw_ami_logo(uint32_t *fb, int x, int y, uint32_t triangle, uint32_
 }
 
 static void render_ami(const bsnx_info *in, uint32_t *fb) {
-    render_ctx ctx = { .base = VGA_LIGHT_GRAY, .vga_logo = 0, .cut_x = 0 };
+    render_ctx ctx = { .base = VGA_LIGHT_GRAY, .vga_logo = in->vga_logo };
     char line[200];
     const int X = 24;
 
     draw_ami_logo(fb, X, 16, VGA_LIGHT_RED, WHITE);
+    if (in->ami_energystar) {
+        draw_energy_star(&ctx, fb);
+        ctx.cut_x = 960;                       /* the two lines beside the logo stop before it */
+    }
 
     if (in->cfw_version[0]) snprintf(line, sizeof line, "%s %s", in->cfw_name, in->cfw_version);
     else                    snprintf(line, sizeof line, "%s", in->cfw_name);
@@ -329,6 +324,7 @@ static void render_ami(const bsnx_info *in, uint32_t *fb) {
 
     snprintf(line, sizeof line, "Copyright (C) %s, %s", in->copyright_year, in->copyright_holder);
     draw_text(&ctx, fb, line, X, 168);
+    ctx.cut_x = 0;
 
     if (in->board_line_set) snprintf(line, sizeof line, "%s", in->board_line);
     else if (in->model_code[0]) snprintf(line, sizeof line, "Nintendo %s ACPI BIOS Revision %s", in->model_code, in->firmware);
@@ -365,9 +361,7 @@ static void render_ami(const bsnx_info *in, uint32_t *fb) {
 
     apply_monitor(fb, in->monitor);
     if (in->monitor == BSNX_MONITOR_INVERSE || in->monitor == BSNX_MONITOR_BLUE) {
-        bsnx_info t = *in;
-        t.text_color = VGA_LIGHT_GRAY;
-        apply_theme(fb, &t);
+        apply_theme(fb, in, VGA_LIGHT_GRAY);
         /* one colour for the whole logo, like the classic side logos */
         uint32_t c = in->monitor == BSNX_MONITOR_BLUE ? in->custom_logo : BLACK;
         draw_ami_logo(fb, X, 16, c, c);
@@ -382,6 +376,7 @@ void bsnx_render(const bsnx_info *in, uint32_t *fb) {
         .base = in->text_color ? in->text_color : VGA_LIGHT_GRAY,
         .vga_logo = in->vga_logo,
         .cut_x = holiday ? BSNX_ART_X : 0,
+        .cut_y = 496,                          /* where the holiday art reaches under the text */
     };
 
     fill_rect(fb, 0, 0, BSNX_W, BSNX_H, BLACK);
@@ -390,8 +385,7 @@ void bsnx_render(const bsnx_info *in, uint32_t *fb) {
     draw_sprite(&ctx, fb, 40, 10, 21, 29, 8, 16, 42, 58);          /* little blue man */
     switch (holiday ? BSNX_LOGO_NONE : in->side_logo) {   /* the holiday picture takes the logo's place */
         case BSNX_LOGO_ENERGY_STAR:
-            draw_sprite(&ctx, fb, 0, 0, 133, 84, 966, 16, 266, 168);
-            fill_rect(fb, 1040, 36, 50, 60, BLACK);                /* hide the blue man inside the logo */
+            draw_energy_star(&ctx, fb);
             break;
         case BSNX_LOGO_ENERGY_STAR_ATMOSPHERE:
             draw_sprite(&ctx, fb, 0, 84, 133, 84, 966, 16, 266, 168);
@@ -442,7 +436,7 @@ void bsnx_render(const bsnx_info *in, uint32_t *fb) {
     if (in->bios_id[0]) draw_text(&ctx, fb, in->bios_id, 16, BSNX_H - 40);
 
     apply_monitor(fb, in->monitor);
-    apply_theme(fb, in);
+    apply_theme(fb, in, ctx.base);
     if (in->monitor == BSNX_MONITOR_HALLOWEEN)
         draw_art(fb, HALLOWEEN_RUNS, sizeof HALLOWEEN_RUNS / sizeof HALLOWEEN_RUNS[0], HALLOWEEN_PALETTE);
     if (in->monitor == BSNX_MONITOR_NEWYEAR) {

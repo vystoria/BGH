@@ -3,10 +3,6 @@
 #include <ctype.h>
 #include <string.h>
 
-#ifndef BSNX_VERSION
-#define BSNX_VERSION "1.3.1"
-#endif
-
 #define BLUE   0xFF0000AAu
 #define GRAY   0xFFAAAAAAu
 #define YELLOW 0xFFFFFF55u
@@ -59,7 +55,7 @@ static void text(uint32_t *fb, int x, int y, const char *s, uint32_t c, int max)
 
 void ui_preview_info(const bsnx_info *info, const ui_state *s, bsnx_info *out) {
     *out = *info;
-    if (info->layout == BSNX_LAYOUT_AMI) return;   /* AMI layout: fixed palette, no classic themes */
+    if (info->layout == BSNX_LAYOUT_AMI) return;   /* AMI layout: no holiday pictures */
     int season = HOL_NONE;
     if (s->row == UI_HALLOWEEN) season = HOL_HALLOWEEN;
     else if (s->row == UI_NEWYEAR) season = HOL_NEWYEAR;
@@ -114,69 +110,19 @@ static int draw_lines(uint32_t *fb, int x, int y, int max_y, const char *s, uint
     return y;
 }
 
-static void info_page(const ui_state *s, uint32_t *fb) {
-    bars(fb, "B / Y Back");
-    int y = 64;
-    const char *parts[2] = { s->report, s->log };
-    for (int i = 0; i < 2; i++) {
-        if (!parts[i] || !*parts[i]) continue;
-        if (i) { text(fb, 32, y, "config.ini problems:", YELLOW, 76); y += 32; }
-        y = draw_lines(fb, 32, y, 576, parts[i], WHITE_, 76);
+/* Console report, config.ini problems and the last result, from row y down. */
+static void log_text(const ui_state *s, uint32_t *fb, int y, uint32_t body, uint32_t warn) {
+    if (s->report) y = draw_lines(fb, 32, y, 544, s->report, body, 76);
+    if (s->log && *s->log) {
+        y = draw_lines(fb, 32, y, 544, "config.ini problems:", warn, 76);
+        draw_lines(fb, 32, y, 544, s->log, warn, 76);
     }
-    if (s->status && *s->status) draw_lines(fb, 32, 608, 640, s->status, YELLOW, 76);
-}
-
-static int pic_same(const bsnx_info *a, const bsnx_info *b) {
-    return a->layout == b->layout &&
-           a->show_serial == b->show_serial &&
-           a->text_color == b->text_color &&
-           a->vga_logo == b->vga_logo &&
-           a->monitor == b->monitor &&
-           a->custom_text == b->custom_text &&
-           a->custom_highlight == b->custom_highlight &&
-           a->custom_background == b->custom_background &&
-           a->custom_logo == b->custom_logo &&
-           a->newyear_year == b->newyear_year &&
-           a->side_logo == b->side_logo &&
-           a->hold_enabled == b->hold_enabled &&
-           !strcmp(a->cfw_name, b->cfw_name) &&
-           !strcmp(a->cfw_version, b->cfw_version) &&
-           !strcmp(a->copyright_holder, b->copyright_holder) &&
-           !strcmp(a->copyright_year, b->copyright_year) &&
-           !strcmp(a->product, b->product) &&
-           !strcmp(a->firmware, b->firmware) &&
-           !strcmp(a->cpu, b->cpu) &&
-           !strcmp(a->cpu_speed, b->cpu_speed) &&
-           !strcmp(a->cpu_count, b->cpu_count) &&
-           !strcmp(a->memory_test, b->memory_test) &&
-           !strcmp(a->emmc, b->emmc) &&
-           !strcmp(a->sd, b->sd) &&
-           !strcmp(a->secondary_master, b->secondary_master) &&
-           !strcmp(a->secondary_slave, b->secondary_slave) &&
-           !strcmp(a->serial, b->serial) &&
-           !strcmp(a->extra[0], b->extra[0]) &&
-           !strcmp(a->extra[1], b->extra[1]) &&
-           !strcmp(a->extra[2], b->extra[2]) &&
-           !strcmp(a->extra[3], b->extra[3]) &&
-           !strcmp(a->board_line, b->board_line) &&
-           !strcmp(a->bios_id, b->bios_id) &&
-           !strcmp(a->hold_key, b->hold_key) &&
-           !strcmp(a->hold_timing, b->hold_timing) &&
-           !strcmp(a->bootloader, b->bootloader);
+    if (s->status && *s->status) draw_lines(fb, 32, 576, 608, s->status, warn, 76);
 }
 
 /* The boot picture at 0.45x (576x324) with its top left corner at px, py. */
 static void draw_preview(uint32_t *fb, uint32_t *scratch, const bsnx_info *pic, int px, int py) {
-    /* cache rendered preview so moving cursor between rows with the same preview is instant */
-    static bsnx_info g_last_pic;
-    static const uint32_t *g_last_scratch;
-    static int g_cache_valid;
-    if (!g_cache_valid || g_last_scratch != scratch || !pic_same(&g_last_pic, pic)) {
-        bsnx_render(pic, scratch);
-        g_last_pic = *pic;
-        g_last_scratch = scratch;
-        g_cache_valid = 1;
-    }
+    bsnx_render(pic, scratch);      /* redraws only follow a button press, no cache needed */
 
     /* 0.45x nearest-neighbour downscale with precomputed source X table */
     static uint16_t sx[576];
@@ -193,9 +139,10 @@ static void draw_preview(uint32_t *fb, uint32_t *scratch, const bsnx_info *pic, 
 }
 
 /* ---------- input ---------- */
-/* The AMI layout has no serial number and no holiday rows. */
+/* AMI has no serial number and no holiday rows, classic has no AMI Energy Star row. */
 static int row_visible(int layout, int r) {
-    return layout != BSNX_LAYOUT_AMI || r == UI_LAYOUT || r == UI_STYLE || r == UI_HINT || r == UI_SAVE;
+    if (layout != BSNX_LAYOUT_AMI) return r != UI_ESTAR;
+    return r == UI_LAYOUT || r == UI_STYLE || r == UI_HINT || r == UI_ESTAR || r == UI_SAVE;
 }
 
 void ui_change(bsnx_info *info, ui_state *s, int step, int move) {
@@ -205,6 +152,7 @@ void ui_change(bsnx_info *info, ui_state *s, int step, int move) {
     if (s->row == UI_LAYOUT)        info->layout = info->layout == BSNX_LAYOUT_AMI ? BSNX_LAYOUT_CLASSIC : BSNX_LAYOUT_AMI;
     else if (s->row == UI_STYLE)    info->monitor = info->monitor >= n ? 0 : (info->monitor + n + step) % n;
     else if (s->row == UI_HINT)     info->hold_enabled = !info->hold_enabled;
+    else if (s->row == UI_ESTAR)    info->ami_energystar = !info->ami_energystar;
     else if (s->row == UI_SERIAL)   info->show_serial = !info->show_serial;
     else                            info->holidays.enabled = !info->holidays.enabled;
     s->dirty = 1;
@@ -255,11 +203,8 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
     rect(fb, BSNX_W - 10, 72, 2, 600, BLUE);
 
     if (s->info_page) {
-        int y = 96;
-        text(fb, 32, y, "System Log", BLACK_, 40); y += 48;
-        if (s->report) y = draw_lines(fb, 32, y, 528, s->report, BLUE, 76);
-        if (s->log && *s->log) y = draw_lines(fb, 32, y, 544, s->log, RED, 76);
-        if (s->status && *s->status) draw_lines(fb, 32, 576, 608, s->status, RED, 76);
+        text(fb, 32, 80, "System Log", BLACK_, 40);
+        log_text(s, fb, 112, BLUE, RED);
         text(fb, 32, 638, "B / Y: Back", BLUE, 40);
         return;
     }
@@ -268,6 +213,7 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
     const char *help = "Write config.ini and the boot\npicture.";
     if (s->row == UI_LAYOUT)     help = "Classic (Award) or AMI POST\nboot picture and menu style.";
     else if (s->row == UI_STYLE) help = "Colors of the boot picture.\nShared with the Classic layout.";
+    else if (s->row == UI_ESTAR) help = "Energy Star logo in the top\nright corner.";
     else if (s->row == UI_HINT)  help = "Show the \"Hold ... to enter\"\nline on the boot picture.";
 
     text(fb, 32, 88, "Boot Settings", BLACK_, 30);
@@ -275,25 +221,26 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
     ami_option(fb, 152, "Color Theme", info->monitor < BSNX_MONITOR_HALLOWEEN
                ? season_name(HOL_NONE, info, theme, sizeof theme) : "VGA", s->row == UI_STYLE);
     ami_option(fb, 184, "Boot Hint", info->hold_enabled ? "Enabled" : "Disabled", s->row == UI_HINT);
-    text(fb, 32, 232, "> Save and Apply", s->row == UI_SAVE ? WHITE_ : BLUE, 30);
+    ami_option(fb, 216, "Energy Star", info->ami_energystar ? "Enabled" : "Disabled", s->row == UI_ESTAR);
+    text(fb, 32, 256, "> Save and Apply", s->row == UI_SAVE ? WHITE_ : BLUE, 30);
 
-    text(fb, 32, 296, "System Information", BLACK_, 30);
-    ami_field(fb, 328, "Firmware Version", info->firmware, BLACK_);
+    text(fb, 32, 304, "System Information", BLACK_, 30);
+    ami_field(fb, 336, "Firmware Version", info->firmware, BLACK_);
     snprintf(buf, sizeof buf, "%s %s", info->cfw_name, info->cfw_version);
-    ami_field(fb, 360, "CFW", buf, BLACK_);
+    ami_field(fb, 368, "CFW", buf, BLACK_);
     snprintf(buf, sizeof buf, "%s %s",
              strncmp(info->product, "Nintendo ", 9) ? info->product : info->product + 9, info->model_code);
-    ami_field(fb, 392, "Platform", buf, BLACK_);
-    ami_field(fb, 424, "Processor", info->cpu, BLACK_);
+    ami_field(fb, 400, "Platform", buf, BLACK_);
+    ami_field(fb, 432, "Processor", info->cpu, BLACK_);
     snprintf(buf, sizeof buf, "%s / %s", info->cpu_speed, info->cpu_count);
-    ami_field(fb, 456, "Speed / Count", buf, BLACK_);
-    ami_field(fb, 488, "Total Memory", info->memory_test, BLACK_);
-    ami_field(fb, 520, "Internal Storage", info->emmc, BLACK_);
-    ami_field(fb, 552, "SD Card", info->sd, BLACK_);
-    ami_field(fb, 584, "emuMMC", info->secondary_master, BLACK_);
+    ami_field(fb, 464, "Speed / Count", buf, BLACK_);
+    ami_field(fb, 496, "Total Memory", info->memory_test, BLACK_);
+    ami_field(fb, 528, "Internal Storage", info->emmc, BLACK_);
+    ami_field(fb, 560, "SD Card", info->sd, BLACK_);
+    ami_field(fb, 592, "emuMMC", info->secondary_master, BLACK_);
     if (s->year) snprintf(buf, sizeof buf, "[%02d/%02d/%04d]", s->month, s->day, s->year);
     else snprintf(buf, sizeof buf, "[Not set]");
-    ami_field(fb, 616, "System Date", buf, BLACK_);
+    ami_field(fb, 624, "System Date", buf, BLACK_);
 
     bsnx_info pic;
     ui_preview_info(info, s, &pic);
@@ -308,19 +255,23 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
     if (s->dirty) text(fb, 704, 632, "* changes are not saved", RED, 35);
     else if (s->status) text(fb, 704, 632, s->status, BLUE, 35);
 
-    if (s->ask_exit)      ami_popup(fb, "Quit without saving?");
+    if (s->ask_exit) ami_popup(fb, "Quit without saving?");
 }
 
 void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *scratch) {
     if (info->layout == BSNX_LAYOUT_AMI) { ami_draw(info, s, fb, scratch); return; }
     rect(fb, 0, 0, BSNX_W, BSNX_H, BLUE);
-    if (s->info_page) { info_page(s, fb); return; }
+    if (s->info_page) {
+        bars(fb, "B / Y Back");
+        log_text(s, fb, 64, WHITE_, YELLOW);
+        return;
+    }
     bars(fb, s->ask_exit ? "Discard changes?   A Yes   B No"
                          : "UP/DOWN Select  LEFT/RIGHT Change  A Save  X Preview  Y Info  + Exit");
     frame(fb, 8, 48, 610, 576); frame(fb, 632, 48, 642, 386); frame(fb, 632, 464, 642, 160);
 
-    static const int ROW_Y[UI_ROWS] = { 96, 176, 208, 240, 320, 352, 384, 544 };
-    static const char *LABEL[UI_ROWS] = { "Layout", "Everyday style", "Boot hint", "Serial number",
+    static const int ROW_Y[UI_ROWS] = { 96, 176, 208, 0, 240, 320, 352, 384, 544 };
+    static const char *LABEL[UI_ROWS] = { "Layout", "Everyday style", "Boot hint", "", "Serial number",
                                           "Switch by date", "Halloween", "New Year", "> SAVE AND APPLY" };
     const hol_cfg *h = &info->holidays;
     char buf[64], name[24];
@@ -329,6 +280,7 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
     text(fb, 48, 288, "HOLIDAYS", GRAY, 30);
     rect(fb, 32, ROW_Y[s->row], 560, 32, RED);
     for (int r = 0; r < UI_ROWS; r++) {
+        if (r == UI_ESTAR) continue;
         int off = !h->enabled && (r == UI_HALLOWEEN || r == UI_NEWYEAR);
         text(fb, 48, ROW_Y[r], LABEL[r], r == s->row ? WHITE_ : off ? GRAY : YELLOW, 30);
         if (r == UI_SAVE) continue;

@@ -1,6 +1,6 @@
 /* Host-side test driver: renders with the same code the Switch app uses.
  *   bsnx_cli [key=value ...] --rgba out.rgba --bmp out.bmp
- * keys: layout cfw firmware emmc sd logo hold hold_key hold_timing bootloader memory year name holder */
+ * keys: see the list of strcmp() below */
 #include "../src/render.h"
 #include <stdlib.h>
 #include <string.h>
@@ -28,6 +28,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(k, "emmc"))       S(emmc);
         else if (!strcmp(k, "sd"))         S(sd);
         else if (!strcmp(k, "logo"))       { int l = bsnx_logo_from_name(v); if (l < 0) return 3; in.side_logo = l; }
+        else if (!strcmp(k, "ami_energystar")) in.ami_energystar = atoi(v);
         else if (!strcmp(k, "hold"))       in.hold_enabled = atoi(v);
         else if (!strcmp(k, "hold_key"))   S(hold_key);
         else if (!strcmp(k, "hold_timing"))S(hold_timing);

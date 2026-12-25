@@ -85,7 +85,7 @@ static char *trim(char *s) {
     return s;
 }
 
-int hol_split_kv(char *line, char **key, char **value, int strip_hint) {
+int hol_split_kv(char *line, char **key, char **value) {
     if (!strncmp(line, "\xEF\xBB\xBF", 3)) line += 3;      /* UTF-8 BOM added by some editors */
     char *s = trim(line);
     *key = s; *value = s;
@@ -93,18 +93,13 @@ int hol_split_kv(char *line, char **key, char **value, int strip_hint) {
     char *eq = strchr(s, '=');
     if (!eq) return -1;
     *eq = 0;
-    char *k = trim(s), *v = trim(eq + 1);
-    if (strip_hint) {
-        /* allow a trailing "(...)" hint copied from the template, e.g. "on boot     (on boot | now)" */
-        char *hint = strstr(v, "  (");
-        if (hint) { *hint = 0; v = trim(v); }
-    }
-    *key = k; *value = v;
+    *key = trim(s); *value = trim(eq + 1);
     return 1;
 }
 
-int hol_split_line(char *line, char **key, char **value) {
-    return hol_split_kv(line, key, value, 1);
+void hol_strip_hint(char *value) {
+    char *hint = strstr(value, "  (");
+    if (hint) { *hint = 0; trim(value); }     /* value has no leading space, so trim() only cuts the tail */
 }
 
 void hol_load_config(const char *config_path, hol_cfg *c, char *out_path, size_t out_sz) {
@@ -115,13 +110,12 @@ void hol_load_config(const char *config_path, hol_cfg *c, char *out_path, size_t
     char line[256], *k, *v;
     int r, ami = 0;
     while ((r = hol_read_line(f, line, sizeof line)) != 0) {
-        if (r != 1 || hol_split_kv(line, &k, &v, 0) != 1) continue;
+        if (r != 1 || hol_split_kv(line, &k, &v) != 1) continue;
         if (!strcmp(k, "output")) {
             if (v[0] && out_sz) snprintf(out_path, out_sz, "%s", v);
         } else {
-            char *hint = strstr(v, "  (");
-            if (hint) { *hint = 0; v = trim(v); }
-            /* the AMI layout is one fixed picture: the module must never replace it */
+            hol_strip_hint(v);
+            /* the module only has classic pictures: it must never replace an AMI one */
             if (!strcmp(k, "layout")) {
                 if (!strcmp(v, "ami")) ami = 1;
                 else if (!strcmp(v, "classic")) ami = 0;
