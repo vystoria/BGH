@@ -5,9 +5,9 @@
 const char BSNX_DEFAULT_CONFIG[] =
 "# BGH config. Lines starting with # are ignored. Remove the # to use a line.\n"
 "# Firmware version, memory, internal storage and SD size are read from the console automatically.\n"
-"# Layout: classic = Award-style BIOS screen with the Energy Star logo and VGA themes\n"
-"#         ami     = AMI POST-style screen with a fixed VGA palette (classic themes, holidays,\n"
-"#                   serial, free lines and the side logo do not apply there)\n"
+"# Layout: classic = Award-style BIOS screen with the Energy Star logo, colour themes and holidays\n"
+"#         ami     = AMIBIOS-style screen with colour themes (holidays, serial, free lines and\n"
+"#                   the side logo do not apply there)\n"
 "# layout = classic        (classic | ami)\n"
 "# Put 'cfw' first: it sets the name + copyright text, later lines can still override them.\n"
 "\n"
@@ -29,7 +29,7 @@ const char BSNX_DEFAULT_CONFIG[] =
 "# background = blue\n"
 "# logo_color = white\n"
 "\n"
-"# Holiday pictures switch by themselves (press Y in the app). Classic layout only. Dates are MM-DD..MM-DD.\n"
+"# Holiday pictures switch by themselves (Switch by date in the app). Classic layout only. Dates are MM-DD..MM-DD.\n"
 "# holidays = off\n"
 "# halloween_dates = 10-24..11-01\n"
 "# newyear_dates = 12-20..01-10\n"
@@ -49,7 +49,7 @@ const char BSNX_DEFAULT_CONFIG[] =
 "\n"
 "# Free text lines under the detect lines (up to 4, classic layout only) and the console serial number:\n"
 "# show_serial = 1\n"
-"# line1 = Owner : Umar\n"
+"# line1 = Owner : Player\n"
 "# line2 = Press DEL to enter SETUP\n"
 "# emmc = 64G\n"
 "# sd = 512G\n"
@@ -121,7 +121,7 @@ int bsnx_config_apply(FILE *f, bsnx_info *in, char *out_path, size_t out_sz, cha
         else if (IS("hold_key"))    SET(hold_key);
         else if (IS("hold_timing")) SET(hold_timing);
         else if (IS("bootloader"))  SET(bootloader);
-        else if (IS("memory"))      SET(memory_test);
+        else if (IS("memory"))      { SET(memory_test); in->memory_set = 1; }
         else if (IS("version"))     SET(cfw_version);
         else if (IS("product"))     SET(product);
         else if (IS("cpu"))         SET(cpu);

@@ -18,8 +18,9 @@
   размеры экрана 1280×720, шрифт CP437 9×16, порядок отрисовки строк и логотипов.
 - `src/sprites.h` — растровая копия `assets/img/symbols.png` (энергозвёзды и логотипы CFW).
 - Пресеты CFW и тексты экрана (`src/render.c`).
-- `test/reference/**` — файлы апстрима как есть (index.html, core.js, css, шрифт, jquery) —
-  используются только для пиксельных тестов и в сборку `.nro` не попадают.
+- `test/reference/assets/{js/core.js,css,img,font}` — файлы апстрима без изменений, нужны только для
+  пиксельного теста и в сборку `.nro` не попадают. `test/reference/index.html` — урезанная тестовая
+  страница на основе апстрима, `test/reference/shoot.py` — свой скрипт проекта.
 
 ## Perfect DOS VGA 437 — Freeware
 

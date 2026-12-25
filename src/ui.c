@@ -158,7 +158,7 @@ void ui_change(bsnx_info *info, ui_state *s, int step, int move) {
     s->dirty = 1;
 }
 
-/* ---------- AMI layout: Aptio Setup Utility style menu ---------- */
+/* ---------- AMI layout: AMIBIOS8 "BIOS SETUP UTILITY" style menu ---------- */
 static void centered(uint32_t *fb, int y, const char *s, uint32_t c) {
     int x = (BSNX_W - (int)strlen(s) * 16) / 2;
     text(fb, x < 0 ? 0 : x, y, s, c, 80);
@@ -190,12 +190,11 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
 
     rect(fb, 0, 0, BSNX_W, BSNX_H, GRAY);
     rect(fb, 0, 0, BSNX_W, 64, BLUE);
-    snprintf(buf, sizeof buf, "Aptio Setup Utility - Copyright (C) %.8s American Megatrends, Inc.", info->copyright_year);
-    centered(fb, 0, buf, WHITE_);
+    centered(fb, 0, "BIOS SETUP UTILITY", WHITE_);
     if (!s->info_page) rect(fb, 32, 32, 96, 32, GRAY);
     text(fb, 48, 32, "Main", s->info_page ? GRAY : BLUE, 4);
     rect(fb, 0, 688 - 8, BSNX_W, 40, BLUE);
-    snprintf(buf, sizeof buf, "Version %s. Copyright (C) %.8s American Megatrends, Inc.", BSNX_VERSION, info->copyright_year);
+    snprintf(buf, sizeof buf, "v%s (C)Copyright 1985-%.8s, American Megatrends, Inc.", BSNX_VERSION, info->copyright_year);
     centered(fb, 684, buf, WHITE_);
     rect(fb, 8, 72, BSNX_W - 16, 2, BLUE);
     rect(fb, 8, 670, BSNX_W - 16, 2, BLUE);
@@ -234,7 +233,8 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
     ami_field(fb, 432, "Processor", info->cpu, BLACK_);
     snprintf(buf, sizeof buf, "%s / %s", info->cpu_speed, info->cpu_count);
     ami_field(fb, 464, "Speed / Count", buf, BLACK_);
-    ami_field(fb, 496, "Total Memory", info->memory_test, BLACK_);
+    bsnx_ami_memory(info, buf, sizeof buf);
+    ami_field(fb, 496, "Total Memory", buf, BLACK_);
     ami_field(fb, 528, "Internal Storage", info->emmc, BLACK_);
     ami_field(fb, 560, "SD Card", info->sd, BLACK_);
     ami_field(fb, 592, "emuMMC", info->secondary_master, BLACK_);

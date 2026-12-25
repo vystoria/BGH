@@ -38,11 +38,16 @@ The AMI layout takes the color theme (`vga`, `vga_mono`, `green`, `amber`, `inve
 
 ![AMI POST color themes](docs/ami-themes.png)
 
-With **AMI POST** selected the app menu switches to an **Aptio Setup Utility** style with a preview in the corner. The controls are the same as in the classic menu: **Up/Down** select a row, **Left/Right** change it, **A** saves.
+With **AMI POST** selected the app menu switches to an AMIBIOS **BIOS SETUP UTILITY** style with a preview in the corner. The controls are the same as in the classic menu: **Up/Down** select a row, **Left/Right** change it, **A** saves.
 
-![Aptio-style setup menu](docs/ami-setup.png)
+![AMI-style setup menu](docs/ami-setup.png)
 
 The `Speed` line shows the CPU clock read from the system when you save (so an overclock shows up). The core count is 4: the system only reports the 3 cores an app may use.
+
+## What’s new in 1.4.1
+
+- The AMI layout is closer to a real AMIBIOS: the `AMIBIOS(C)` banner, memory in MB and the `BIOS SETUP UTILITY` menu.
+- Fixed outdated comments in the default `config.ini`.
 
 ## What’s new in 1.4.0
 
@@ -139,7 +144,7 @@ line2 = Press _DEL_ to enter SETUP
 | `cpu_speed` | auto | `Speed` line of the AMI layout. Default: current CPU clock read from the system |
 | `cpu_count` | `4` | CPU cores on the AMI layout |
 | `ami_energystar` | `0` | AMI layout only: Energy Star logo in the top right corner (`1` or `0`, **Energy Star** in the menu) |
-| `memory` | auto | Memory test line |
+| `memory` | auto | Memory test line. The AMI layout shows the detected value in MB |
 | `emmc` | auto | Internal storage size |
 | `sd` | auto | SD card size |
 | `secondary_master` | auto | emuMMC type or `None` |
