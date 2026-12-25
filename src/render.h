@@ -23,7 +23,7 @@ enum { BSNX_LAYOUT_CLASSIC = 0, BSNX_LAYOUT_AMI, BSNX_LAYOUT_COUNT };
 /* Picture style: colour VGA, monochrome VGA, green (P39) or amber (P3) phosphor, inverse, own colours,
  * or one of the holiday pictures. Classic layout only. */
 enum { BSNX_MONITOR_VGA = 0, BSNX_MONITOR_VGA_MONO, BSNX_MONITOR_GREEN, BSNX_MONITOR_AMBER,
-       BSNX_MONITOR_INVERSE, BSNX_MONITOR_CUSTOM, BSNX_MONITOR_HALLOWEEN, BSNX_MONITOR_NEWYEAR, BSNX_MONITOR_COUNT };
+       BSNX_MONITOR_INVERSE, BSNX_MONITOR_BLUE, BSNX_MONITOR_HALLOWEEN, BSNX_MONITOR_NEWYEAR, BSNX_MONITOR_COUNT };
 
 /* holiday art starts here; text lines next to it are cut at this column */
 #define BSNX_ART_X 650
@@ -57,7 +57,7 @@ typedef struct {
     int  vga_logo;            /* 1 = recolour the pure #0000FF/#FFFF00/#00FF00 pixels of the logos to VGA bright blue/yellow/green */
     int  board_line_set, bios_id_set;   /* set when config.ini gave a value: compose() then leaves it alone */
     int  monitor;             /* BSNX_MONITOR_*                                          */
-    uint32_t custom_text, custom_highlight, custom_background, custom_logo;   /* for monitor = custom */
+    uint32_t custom_text, custom_highlight, custom_background, custom_logo;   /* for monitor = blue */
     int  newyear_year;        /* big number on the New Year picture; 0 = not shown, compose() takes it from build_date */
     hol_cfg holidays;         /* automatic holiday pictures                              */
     int  side_logo;           /* BSNX_LOGO_*                                             */
@@ -76,7 +76,13 @@ int  bsnx_logo_from_name(const char *name);
 /* "classic" | "ami" -> BSNX_LAYOUT_*, or -1 */
 int  bsnx_layout_from_name(const char *name);
 const char *bsnx_layout_name(int layout);
-/* "vga" | "vga_mono" | "green" | "amber" | "inverse" | "custom" | "halloween" | "newyear" -> BSNX_MONITOR_*, or -1 */
+/* Colours of the blue theme; config.ini can replace them. */
+#define BSNX_BLUE_TEXT 0xFF55FFFFu
+#define BSNX_BLUE_HI   0xFFFFFF55u
+#define BSNX_BLUE_BG   0xFF0000AAu
+#define BSNX_BLUE_LOGO 0xFFFFFFFFu
+
+/* "vga" | "vga_mono" | "green" | "amber" | "inverse" | "blue" (old name: "custom") | "halloween" | "newyear" -> BSNX_MONITOR_*, or -1 */
 int  bsnx_monitor_from_name(const char *name);
 const char *bsnx_monitor_name(int monitor);
 /* One of the 16 VGA colour names or "#RRGGBB" -> 0xAARRGGBB in *out. Returns 0, or -1 if not a colour. */

@@ -115,6 +115,8 @@ int main(void) {
     snprintf(a.firmware, sizeof a.firmware, "23.5.0");
     bsnx_compose_lines(&a);
     snprintf(a.serial, sizeof a.serial, "XAW00000000000");
+    assert(a.monitor == BSNX_MONITOR_BLUE && !strcmp(bsnx_monitor_name(a.monitor), "blue"));  /* old name */
+    a.monitor = BSNX_MONITOR_VGA;
     bsnx_render(&a, fb);
     for (int i = 0; i < BSNX_W * BSNX_H; i++)
         assert(fb[i] == 0xFF000000u || fb[i] == 0xFFAAAAAAu || fb[i] == 0xFFFFFFFFu || fb[i] == 0xFFFF5555u);
@@ -126,7 +128,14 @@ int main(void) {
     ref.serial[0] = 0;
     ref.extra[0][0] = 0;
     bsnx_render(&ref, fb2);
-    assert(!memcmp(fb, fb2, sizeof fb));   /* themes, logos, serial and free lines do not change AMI */
+    assert(!memcmp(fb, fb2, sizeof fb));   /* side logo, serial, free lines, holidays do not change AMI */
+    for (int m = BSNX_MONITOR_VGA_MONO; m <= BSNX_MONITOR_BLUE; m++) {   /* colour themes do */
+        ref.monitor = m; bsnx_render(&ref, fb2);
+        assert(memcmp(fb, fb2, sizeof fb));
+    }
+    assert(fb2[0] == ref.custom_background);
+    ref.monitor = BSNX_MONITOR_HALLOWEEN; bsnx_render(&ref, fb2);
+    assert(!memcmp(fb, fb2, sizeof fb));
     /* 10. CPU speed/count: keys reach the AMI picture */
     bsnx_render(&a, fb);
     const char *t10 = "cpu_speed = 1.79GHz\ncpu_count = 3\n";
@@ -142,6 +151,9 @@ int main(void) {
     assert(!ui_ami_input(&a, &u, 0, 1, 1) && a.hold_enabled == !hint && u.dirty);
     assert(!ui_ami_input(&a, &u, 1, 0, 1) && u.ami_tab == 1 && u.ami_item == 0 && u.ask_save);
     u.ask_save = 0;
+    u.ami_tab = 0; u.ami_item = 0; a.monitor = BSNX_MONITOR_BLUE;
+    assert(!ui_ami_input(&a, &u, 0, -1, 1) && u.ami_item == 2 && a.monitor == BSNX_MONITOR_VGA);
+    u.ami_tab = 1; u.ami_item = 0;
     assert(!ui_ami_input(&a, &u, 0, 1, 1) && u.ask_exit);
     u.ask_exit = 0; u.dirty = 0;
     assert(ui_ami_input(&a, &u, 0, 0, 1) == 1);

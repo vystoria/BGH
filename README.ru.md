@@ -30,11 +30,13 @@
 Выбери **Layout** в программе (или `layout` в `config.ini`):
 
 - **Classic** (по умолчанию) — классический BIOS в стиле Award с логотипом Energy Star и восемью темами VGA / праздников выше.
-- **AMI POST** — экран в стиле AMI POST с логотипом AMI и фиксированной палитрой VGA (светло-серый, белый, светло-красный на чёрном):
+- **AMI POST** — экран в стиле AMI POST с логотипом AMI, в любой из шести цветовых тем:
 
 ![Экран в стиле AMI POST](docs/ami.png)
 
-AMI-лаяут — это фиксированный экран: классические темы (стили монитора, свои цвета, праздничные картинки, боковой логотип), серийный номер и `line1`–`line4` к нему не применяются, а смена праздничных заставок по дате выключена, пока он выбран. Данные консоли, строки копирайта, подсказка Hold и `board_line` / `bios_id` работают.
+AMI-лаяут поддерживает цветовые темы (`vga`, `vga_mono`, `green`, `amber`, `inverse`, `blue`; пункт **Color Theme** в меню). Праздничные картинки, боковой логотип, серийный номер и `line1`–`line4` к нему не применяются, а смена заставок по дате выключена, пока он выбран. Данные консоли, строки копирайта, подсказка Hold и `board_line` / `bios_id` работают.
+
+![Цветовые темы AMI POST](docs/ami-themes.png)
 
 Когда выбран **AMI POST**, меню программы тоже переключается в стиль **Aptio Setup Utility**: **влево/вправо** выбирают экран (Main, Save & Exit), **вверх/вниз** пункт, **A** меняет его, **−** сохраняет. Чтобы вернуться в классическое меню, смени **BIOS Layout**.
 
@@ -44,7 +46,8 @@ AMI-лаяут — это фиксированный экран: классич�
 
 ## Что нового в 1.3.0
 
-- Второй лаяут: экран в стиле AMI POST (`Layout` в программе, `layout = ami`). Фиксированная палитра VGA; классические темы, праздничные картинки, серийный номер и свои строки к нему не применяются.
+- Второй лаяут: экран в стиле AMI POST (`Layout` в программе, `layout = ami`) с шестью цветовыми темами.
+- Тема `custom` теперь называется `blue` и по умолчанию синяя. Старые конфиги продолжают работать.
 
 ## Что нового в 1.2.0
 
@@ -114,7 +117,7 @@ line2 = Press _DEL_ to enter SETUP
 
 | Ключ | По умолчанию | Что делает |
 |---|---|---|
-| `layout` | `classic` | `classic` (BIOS в стиле Award) или `ami` (экран в стиле AMI POST). В AMI-лаяуте не применяются `logo`, `monitor`, цвета, праздники, `show_serial` и `line1`–`line4` |
+| `layout` | `classic` | `classic` (BIOS в стиле Award) или `ami` (экран в стиле AMI POST). В AMI-лаяуте не применяются `logo`, праздники, `show_serial` и `line1`–`line4` |
 | `cfw` | `atmosphere` | Пресет: `atmosphere`, `reinx`, `rajnx`, `sxos`. Задаёт название и автора в копирайте. Ставь первым. |
 | `name` | `Atmosphere` | Название в верхней строке |
 | `version` | авто | Версия после названия. Пустое значение скрывает её. |
@@ -133,8 +136,8 @@ line2 = Press _DEL_ to enter SETUP
 | `secondary_slave` | `None` | Любой текст |
 | `board_line` | авто | Строка BIOS Revision. Пустое значение скрывает её. В `layout = ami` авто добавляет `ACPI` (`Nintendo HAC-001-01 ACPI BIOS Revision …`). |
 | `bios_id` | авто | Нижняя строка-идентификатор. Пустое значение скрывает её. |
-| `monitor` | `vga` | Только Classic: `vga`, `vga_mono`, `green`, `amber`, `inverse`, `custom`, `halloween`, `newyear` |
-| `color`, `highlight`, `background`, `logo_color` | серый, белый, чёрный, серый | Только Classic, для `monitor = custom`: название цвета VGA (`light_red`, `brown`, `light_cyan`…) или `#RRGGBB` |
+| `monitor` | `vga` | `vga`, `vga_mono`, `green`, `amber`, `inverse`, `blue`; только Classic: `halloween`, `newyear` |
+| `color`, `highlight`, `background`, `logo_color` | `light_cyan`, `yellow`, `blue`, `white` | Для `monitor = blue`: свои цвета, названием VGA (`light_red`, `brown`…) или `#RRGGBB`. В меню тема тогда называется `CUSTOM` |
 | `holidays` | `off` | Только Classic: менять праздничные заставки по дате (`on` или `off`, то же, что **Switch by date**) |
 | `halloween_dates` | `10-24..11-01` | `ММ-ДД..ММ-ДД`, оба дня включительно |
 | `newyear_dates` | `12-20..01-10` | `ММ-ДД..ММ-ДД`, можно через Новый год |

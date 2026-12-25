@@ -73,7 +73,10 @@ void ui_preview_info(const bsnx_info *info, const ui_state *s, bsnx_info *out) {
 static const char *season_name(int season, const bsnx_info *info, char *buf, size_t n) {
     if (season == HOL_HALLOWEEN) return "HALLOWEEN";
     if (season == HOL_NEWYEAR)   return "NEW YEAR";
-    snprintf(buf, n, "%s", bsnx_monitor_name(info->monitor));
+    int recoloured = info->monitor == BSNX_MONITOR_BLUE &&
+        (info->custom_text != BSNX_BLUE_TEXT || info->custom_highlight != BSNX_BLUE_HI ||
+         info->custom_background != BSNX_BLUE_BG || info->custom_logo != BSNX_BLUE_LOGO);
+    snprintf(buf, n, "%s", recoloured ? "custom" : bsnx_monitor_name(info->monitor));
     for (char *p = buf; *p; p++) *p = (char)toupper((unsigned char)*p);
     return buf;
 }
@@ -164,15 +167,19 @@ static int pic_same(const bsnx_info *a, const bsnx_info *b) {
 
 /* ---------- AMI layout: Aptio Setup Utility style menu ---------- */
 enum { AMI_MAIN, AMI_EXIT, AMI_TABS };
-#define AMI_ITEMS 2        /* selectable items on each screen */
+static const int AMI_COUNT[AMI_TABS] = { 3, 2 };   /* selectable items on each screen */
 
 int ui_ami_input(bsnx_info *info, ui_state *s, int step, int move, int enter) {
     if (step) { s->ami_tab = (s->ami_tab + AMI_TABS + step) % AMI_TABS; s->ami_item = 0; }
-    if (move) s->ami_item = (s->ami_item + AMI_ITEMS + move) % AMI_ITEMS;
+    if (move) s->ami_item = (s->ami_item + AMI_COUNT[s->ami_tab] + move) % AMI_COUNT[s->ami_tab];
     if (!enter) return 0;
     if (s->ami_tab == AMI_MAIN) {
         if (s->ami_item == 0) { info->layout = BSNX_LAYOUT_CLASSIC; s->row = UI_LAYOUT; }
-        else info->hold_enabled = !info->hold_enabled;
+        else if (s->ami_item == 1) info->hold_enabled = !info->hold_enabled;
+        else {
+            const int n = BSNX_MONITOR_HALLOWEEN;      /* holiday pictures are classic only */
+            info->monitor = ((info->monitor < n ? info->monitor : 0) + 1) % n;
+        }
         s->dirty = 1;
     } else if (s->ami_item == 0) s->ask_save = 1;
     else if (s->dirty) s->ask_exit = 1;
@@ -201,12 +208,13 @@ static void ami_popup(uint32_t *fb, const char *question) {
 
 static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb) {
     static const char *const TABS[AMI_TABS] = { "Main", "Save & Exit" };
-    static const char *const HELP[AMI_TABS][AMI_ITEMS] = {
+    static const char *const HELP[AMI_TABS][3] = {
         { "Boot picture style.\nClassic opens the\nAward-style menu with\nthemes and holidays.",
-          "Show the \"Hold ... to\nenter\" line on the\nboot picture." },
+          "Show the \"Hold ... to\nenter\" line on the\nboot picture.",
+          "Colors of the boot\npicture. Shared with\nthe Classic layout." },
         { "Write config.ini and\nthe boot picture.",
           "Close the app without\nsaving the changes." } };
-    char buf[96];
+    char buf[96], theme[24];
 
     rect(fb, 0, 0, BSNX_W, BSNX_H, GRAY);
     rect(fb, 0, 0, BSNX_W, 64, BLUE);
@@ -254,9 +262,12 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb) {
         ami_field(fb, 424, "emuMMC", info->secondary_master, BLACK_);
         if (s->year) snprintf(buf, sizeof buf, "[%02d/%02d/%04d]", s->month, s->day, s->year);
         else snprintf(buf, sizeof buf, "[Not set]");
-        ami_field(fb, 472, "System Date", buf, BLACK_);
-        ami_field(fb, 536, "BIOS Layout", "[AMI POST]", s->ami_item == 0 ? WHITE_ : BLUE);
-        ami_field(fb, 568, "Boot Hint", info->hold_enabled ? "[Enabled]" : "[Disabled]", s->ami_item == 1 ? WHITE_ : BLUE);
+        ami_field(fb, 464, "System Date", buf, BLACK_);
+        ami_field(fb, 520, "BIOS Layout", "[AMI POST]", s->ami_item == 0 ? WHITE_ : BLUE);
+        ami_field(fb, 552, "Boot Hint", info->hold_enabled ? "[Enabled]" : "[Disabled]", s->ami_item == 1 ? WHITE_ : BLUE);
+        snprintf(buf, sizeof buf, "[%s]", info->monitor < BSNX_MONITOR_HALLOWEEN
+                 ? season_name(HOL_NONE, info, theme, sizeof theme) : "VGA");
+        ami_field(fb, 584, "Color Theme", buf, s->ami_item == 2 ? WHITE_ : BLUE);
     } else {
         text(fb, 32, 88, "Save Options", BLACK_, 30);
         text(fb, 32, 136, "Save Changes and Apply", s->ami_item == 0 ? WHITE_ : BLUE, 40);

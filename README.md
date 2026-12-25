@@ -30,11 +30,13 @@ The big year changes by itself: in December it shows the coming year, in January
 Pick **Layout** in the app (or `layout` in `config.ini`):
 
 - **Classic** (default) — the Award-style BIOS screen with the Energy Star logo and the eight VGA / holiday themes above.
-- **AMI POST** — an AMI POST-style screen with the AMI logo and a fixed VGA palette (light gray, white, light red on black):
+- **AMI POST** — an AMI POST-style screen with the AMI logo, in any of the six color themes:
 
 ![AMI POST-style boot screen](docs/ami.png)
 
-The AMI layout is a fixed screen: the classic themes (monitor styles, custom colors, holiday pictures, side logo), the serial number and `line1`–`line4` do not apply there, and holiday switching is off while it is selected. The console data, copyright lines, Hold hint and `board_line` / `bios_id` still work.
+The AMI layout takes the color theme (`vga`, `vga_mono`, `green`, `amber`, `inverse`, `blue`; **Color Theme** in the menu). Holiday pictures, the side logo, the serial number and `line1`–`line4` do not apply there, and holiday switching is off while it is selected. The console data, copyright lines, Hold hint and `board_line` / `bios_id` still work.
+
+![AMI POST color themes](docs/ami-themes.png)
 
 With **AMI POST** selected the app menu also switches to an **Aptio Setup Utility** style: **Left/Right** select the screen (Main, Save & Exit), **Up/Down** the item, **A** changes it, **−** saves. Change **BIOS Layout** to return to the classic menu.
 
@@ -44,7 +46,8 @@ The `Speed` line shows the CPU clock read from the system when you save (so an o
 
 ## What’s new in 1.3.0
 
-- Second layout: AMI POST-style screen (`Layout` in the app, `layout = ami`). It uses a fixed VGA palette and ignores the classic themes, holiday pictures, serial number and free lines.
+- Second layout: AMI POST-style screen (`Layout` in the app, `layout = ami`) with the six color themes.
+- The `custom` theme is now called `blue` and is white on blue by default. Old configs keep working.
 
 ## What’s new in 1.2.0
 
@@ -114,7 +117,7 @@ line2 = Press _DEL_ to enter SETUP
 
 | Key | Default | What it does |
 |---|---|---|
-| `layout` | `classic` | `classic` (Award-style BIOS) or `ami` (AMI POST-style screen). The AMI layout ignores `logo`, `monitor`, colors, holidays, `show_serial` and `line1`–`line4` |
+| `layout` | `classic` | `classic` (Award-style BIOS) or `ami` (AMI POST-style screen). The AMI layout ignores `logo`, holidays, `show_serial` and `line1`–`line4` |
 | `cfw` | `atmosphere` | Preset: `atmosphere`, `reinx`, `rajnx`, `sxos`. Sets name and copyright holder. Put it first. |
 | `name` | `Atmosphere` | Name in the top line |
 | `version` | auto | Version after the name. Empty hides it. |
@@ -133,8 +136,8 @@ line2 = Press _DEL_ to enter SETUP
 | `secondary_slave` | `None` | Any text |
 | `board_line` | auto | BIOS revision line. Empty hides it. With `layout = ami`, auto adds `ACPI` (`Nintendo HAC-001-01 ACPI BIOS Revision …`). |
 | `bios_id` | auto | Bottom ID line. Empty hides it. |
-| `monitor` | `vga` | Classic only: `vga`, `vga_mono`, `green`, `amber`, `inverse`, `custom`, `halloween`, `newyear` |
-| `color`, `highlight`, `background`, `logo_color` | gray, white, black, gray | Classic only, for `monitor = custom`: a VGA color name (`light_red`, `brown`, `light_cyan`…) or `#RRGGBB` |
+| `monitor` | `vga` | `vga`, `vga_mono`, `green`, `amber`, `inverse`, `blue`; Classic only: `halloween`, `newyear` |
+| `color`, `highlight`, `background`, `logo_color` | `light_cyan`, `yellow`, `blue`, `white` | For `monitor = blue`: your own colors, as a VGA color name (`light_red`, `brown`…) or `#RRGGBB`. The menu then shows `CUSTOM` |
 | `holidays` | `off` | Classic only: switch holiday screens by date (`on` or `off`, same as **Switch by date**) |
 | `halloween_dates` | `10-24..11-01` | `MM-DD..MM-DD`, both days included |
 | `newyear_dates` | `12-20..01-10` | `MM-DD..MM-DD`, may cross New Year |
