@@ -15,9 +15,9 @@
 
 enum { BSNX_LOGO_NONE = 0, BSNX_LOGO_ENERGY_STAR, BSNX_LOGO_ENERGY_STAR_ATMOSPHERE, BSNX_LOGO_ATMOSPHERE };
 
-/* Layout: classic = Award-style POST with Energy Star logo and VGA themes;
- * ami = AMI POST-style screen with the fixed VGA palette (classic themes, logos, holidays and
- * custom/serial lines are ignored). */
+/* Layout: classic = Award-style POST with Energy Star logo, VGA themes and holiday pictures;
+ * ami = AMIBIOS-style POST screen. It takes the colour themes and an optional Energy Star logo, but no
+ * holiday pictures, side logo, serial number or free lines. */
 enum { BSNX_LAYOUT_CLASSIC = 0, BSNX_LAYOUT_AMI, BSNX_LAYOUT_COUNT };
 
 /* Picture style: colour VGA, monochrome VGA, green (P39) or amber (P3) phosphor, inverse, own colours,
@@ -41,6 +41,7 @@ typedef struct {
     char cpu_speed[16];       /* "1.02GHz", read from the system (AMI layout)           */
     char cpu_count[8];        /* "4" CPU cores (AMI layout)                             */
     char memory_test[24];     /* "65920K OK"                                             */
+    int  memory_set;          /* config.ini gave memory_test: every layout shows it as is */
     char emmc[16];            /* "32G" / "No"   -> "... 32G Internal Storage"           */
     char sd[16];              /* "128G" / "Unknown" / "No" -> "... 128G SD Card"        */
     char secondary_master[48];/* "None" or e.g. "emuMMC (partition)"                     */
@@ -91,6 +92,9 @@ int  bsnx_color_from_name(const char *name, uint32_t *out);
 
 /* Builds board_line and bios_id from model_code / soc_code / build_date / firmware (unless set from config). */
 void bsnx_compose_lines(bsnx_info *i);
+
+/* Memory line of the AMI layout: AMIBIOS counts in MB, so a detected "4194304K OK" reads "4096MB OK". */
+void bsnx_ami_memory(const bsnx_info *info, char *out, size_t n);
 
 /* Draw the unrotated 1280x720 picture. fb must hold BSNX_W*BSNX_H pixels, format 0xAARRGGBB. */
 void bsnx_render(const bsnx_info *info, uint32_t *fb);

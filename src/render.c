@@ -294,6 +294,15 @@ static void draw_year(uint32_t *fb, int year) {
                     fill_rect(fb, 960 + 65 * k + 10 * c, 290 + 10 * r, 10, 10, 0xFFFFFF55u);
 }
 
+void bsnx_ami_memory(const bsnx_info *in, char *out, size_t n) {
+    char *end;
+    unsigned long kb = strtoul(in->memory_test, &end, 10);
+    if (!in->memory_set && end != in->memory_test && !strcmp(end, "K OK") && kb && kb % 1024 == 0)
+        snprintf(out, n, "%luMB OK", kb / 1024);
+    else
+        snprintf(out, n, "%s", in->memory_test);
+}
+
 /* ---------- AMI POST-style layout ---------- */
 /* The second layout: official AMI logo and POST lines in FONT437. It takes the colour theme
  * (monitor) and an optional Energy Star logo, but no holiday pictures, serial number or free lines. */
@@ -318,44 +327,44 @@ static void render_ami(const bsnx_info *in, uint32_t *fb) {
         ctx.cut_x = 960;                       /* the two lines beside the logo stop before it */
     }
 
-    if (in->cfw_version[0]) snprintf(line, sizeof line, "%s %s", in->cfw_name, in->cfw_version);
-    else                    snprintf(line, sizeof line, "%s", in->cfw_name);
+    /* the order of an AMIBIOS POST: core banner, board + ACPI revision, CPU */
+    snprintf(line, sizeof line, "AMIBIOS(C)%s American Megatrends, Inc.", in->copyright_year);
     draw_text(&ctx, fb, line, X, 136);
-
-    snprintf(line, sizeof line, "Copyright (C) %s, %s", in->copyright_year, in->copyright_holder);
-    draw_text(&ctx, fb, line, X, 168);
-    ctx.cut_x = 0;
 
     if (in->board_line_set) snprintf(line, sizeof line, "%s", in->board_line);
     else if (in->model_code[0]) snprintf(line, sizeof line, "Nintendo %s ACPI BIOS Revision %s", in->model_code, in->firmware);
-    else line[0] = 0;
-    if (line[0]) draw_text(&ctx, fb, line, X, 200);
-
-    snprintf(line, sizeof line, "%s (ver %s)", in->product, in->firmware);
-    draw_text(&ctx, fb, line, X, 232);
+    else snprintf(line, sizeof line, "%s ACPI BIOS Revision %s", in->product, in->firmware);
+    if (line[0]) draw_text(&ctx, fb, line, X, 168);
+    ctx.cut_x = 0;
 
     snprintf(line, sizeof line, "CPU : %s", in->cpu);
-    draw_text(&ctx, fb, line, X, 264);
+    draw_text(&ctx, fb, line, X, 200);
     snprintf(line, sizeof line, " Speed : %s Count : %s", in->cpu_speed, in->cpu_count);
-    draw_text(&ctx, fb, line, X, 296);
+    draw_text(&ctx, fb, line, X, 232);
 
     if (in->hold_enabled) {
         snprintf(line, sizeof line, "Hold _%s_ %s to enter _%s_.", in->hold_key, in->hold_timing, in->bootloader);
-        draw_text(&ctx, fb, line, X, 344);
+        draw_text(&ctx, fb, line, X, 280);
     }
 
-    draw_text(&ctx, fb, "Checking NVRAM..", X, 392);
-    draw_text(&ctx, fb, "Initializing USB Controllers .. Done.", X, 424);
-    draw_text(&ctx, fb, in->memory_test, X, 456);
+    /* the CFW signs on like an add-on ROM */
+    snprintf(line, sizeof line, "%s%s%s Copyright (C) %s, %s", in->cfw_name, in->cfw_version[0] ? " " : "",
+             in->cfw_version, in->copyright_year, in->copyright_holder);
+    draw_text(&ctx, fb, line, X, 328);
+
+    draw_text(&ctx, fb, "Checking NVRAM..", X, 376);
+    draw_text(&ctx, fb, "Initializing USB Controllers .. Done.", X, 408);
+    bsnx_ami_memory(in, line, sizeof line);
+    draw_text(&ctx, fb, line, X, 440);
 
     snprintf(line, sizeof line, "Auto-Detecting Primary Master   .. %s Internal Storage", in->emmc);
-    draw_text(&ctx, fb, line, X, 504);
+    draw_text(&ctx, fb, line, X, 488);
     snprintf(line, sizeof line, "Auto-Detecting Primary Slave    .. %s SD Card", in->sd);
-    draw_text(&ctx, fb, line, X, 536);
+    draw_text(&ctx, fb, line, X, 520);
     snprintf(line, sizeof line, "Auto-Detecting Secondary Master .. %s", in->secondary_master);
-    draw_text(&ctx, fb, line, X, 568);
+    draw_text(&ctx, fb, line, X, 552);
     snprintf(line, sizeof line, "Auto-Detecting Secondary Slave  .. %s", in->secondary_slave);
-    draw_text(&ctx, fb, line, X, 600);
+    draw_text(&ctx, fb, line, X, 584);
 
     if (in->bios_id[0]) draw_text(&ctx, fb, in->bios_id, X, 648);
 

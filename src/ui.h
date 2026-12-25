@@ -3,7 +3,7 @@
 #include "render.h"
 
 #ifndef BSNX_VERSION            /* set from APP_VERSION in the Makefile */
-#define BSNX_VERSION "1.4.0"
+#define BSNX_VERSION "1.4.1"
 #endif
 
 enum { UI_LAYOUT, UI_STYLE, UI_HINT, UI_ESTAR /* AMI only */, UI_SERIAL, UI_HOLIDAYS, UI_HALLOWEEN, UI_NEWYEAR, UI_SAVE, UI_ROWS };

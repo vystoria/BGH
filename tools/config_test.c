@@ -33,14 +33,14 @@ int main(void) {
     assert(strstr(log, "unknown key: bogus") && strstr(log, "unknown logo: nope") && strstr(log, "line without '='") && strstr(log, "unknown cfw: zzz"));
     /* 3. New personalisation keys */
     const char *t3 = "version = 1.9.5\nproduct = Nintendo Switch OLED\ncpu = Nvidia Tegra X1+ SoC\nsecondary_master = emuMMC (partition)\n"
-                     "secondary_slave=USB\nshow_serial=1\nline1 = Owner : Umar\nline4=last\n";
+                     "secondary_slave=USB\nshow_serial=1\nline1 = Owner : Player\nline4=last\n";
     bsnx_info_defaults(&a);
     f = fmemopen((void *)t3, strlen(t3), "r");
     p = bsnx_config_apply(f, &a, out, sizeof out, log, sizeof log); fclose(f);
     assert(p == 0);
     assert(!strcmp(a.cfw_version, "1.9.5") && !strcmp(a.product, "Nintendo Switch OLED") && !strcmp(a.cpu, "Nvidia Tegra X1+ SoC"));
     assert(!strcmp(a.secondary_master, "emuMMC (partition)") && !strcmp(a.secondary_slave, "USB"));
-    assert(a.show_serial == 1 && !strcmp(a.extra[0], "Owner : Umar") && !strcmp(a.extra[3], "last") && a.extra[1][0] == 0);
+    assert(a.show_serial == 1 && !strcmp(a.extra[0], "Owner : Player") && !strcmp(a.extra[3], "last") && a.extra[1][0] == 0);
     /* 4. board_line / bios_id: composed from data, config wins, empty hides */
     bsnx_info_defaults(&a);
     snprintf(a.model_code, sizeof a.model_code, "HEG-001"); snprintf(a.soc_code, sizeof a.soc_code, "T210B01");
@@ -160,11 +160,21 @@ int main(void) {
     ui_change(&a, &u, -1, 0); assert(a.layout == BSNX_LAYOUT_AMI);
     a.layout = BSNX_LAYOUT_CLASSIC; u.row = UI_HINT;
     ui_change(&a, &u, 0, 1);  assert(u.row == UI_SERIAL);
+    /* 12. AMI counts memory in MB, but keeps a text from config.ini as written */
+    char mem[32];
+    bsnx_info_defaults(&a);
+    bsnx_ami_memory(&a, mem, sizeof mem); assert(!strcmp(mem, "65920K OK"));
+    snprintf(a.memory_test, sizeof a.memory_test, "4194304K OK");
+    bsnx_ami_memory(&a, mem, sizeof mem); assert(!strcmp(mem, "4096MB OK"));
+    const char *t14 = "memory = 2097152K OK\n";
+    f = fmemopen((void *)t14, strlen(t14), "r");
+    p = bsnx_config_apply(f, &a, out, sizeof out, log, sizeof log); fclose(f);
+    bsnx_ami_memory(&a, mem, sizeof mem); assert(p == 0 && !strcmp(mem, "2097152K OK"));
     /* 13. AMI Energy Star: off by default, drawn only in the top right corner, long lines stop before it */
     bsnx_info_defaults(&a); assert(!a.ami_energystar);
     a.layout = BSNX_LAYOUT_AMI;
     memset(a.copyright_holder, 'W', sizeof a.copyright_holder - 1);
-    memset(a.cfw_name, 'W', sizeof a.cfw_name - 1);
+    memset(a.board_line, 'W', sizeof a.board_line - 1); a.board_line_set = 1;
     bsnx_render(&a, fb);
     const char *t13 = "ami_energystar = 1\n";
     f = fmemopen((void *)t13, strlen(t13), "r");
@@ -175,7 +185,7 @@ int main(void) {
     for (int y = 0; y < BSNX_H; y++)
         for (int x = 0; x < BSNX_W; x++)
             if (x < 960 || y >= 200) assert(fb[y * BSNX_W + x] == fb2[y * BSNX_W + x] || (x + 18 > 960 && y >= 136));
-    /* 12. the holiday module never replaces an AMI picture */
+    /* 14. the holiday module never replaces an AMI picture */
     f = fopen("m.ini", "w"); assert(f); fputs("holidays = on\nlayout = ami\n", f); fclose(f);
     hol_cfg hc; hol_load_config("m.ini", &hc, out, sizeof out);
     assert(!hc.enabled);
