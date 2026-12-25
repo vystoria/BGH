@@ -38,11 +38,15 @@ The AMI layout takes the color theme (`vga`, `vga_mono`, `green`, `amber`, `inve
 
 ![AMI POST color themes](docs/ami-themes.png)
 
-With **AMI POST** selected the app menu also switches to an **Aptio Setup Utility** style: **Left/Right** select the screen (Main, Save & Exit), **Up/Down** the item, **A** changes it, **−** saves. Change **BIOS Layout** to return to the classic menu.
+With **AMI POST** selected the app menu switches to an **Aptio Setup Utility** style with a preview in the corner. The controls are the same as in the classic menu: **Up/Down** select a row, **Left/Right** change it, **A** saves.
 
 ![Aptio-style setup menu](docs/ami-setup.png)
 
 The `Speed` line shows the CPU clock read from the system when you save (so an overclock shows up). The core count is 4: the system only reports the 3 cores an app may use.
+
+## What’s new in 1.3.1
+
+- The AMI menu now works like the classic one (**Left/Right** change, **A** saves) and has a preview.
 
 ## What’s new in 1.3.0
 

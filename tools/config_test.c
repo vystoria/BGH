@@ -144,20 +144,17 @@ int main(void) {
     assert(p == 0 && !strcmp(a.cpu_speed, "1.79GHz") && !strcmp(a.cpu_count, "3"));
     bsnx_render(&a, fb2);
     assert(memcmp(fb, fb2, sizeof fb));
-    /* 11. AMI menu: screens, items, layout switch, save/exit questions */
+    /* 11. menu input: same d-pad logic in both layouts, AMI skips the classic-only rows */
     ui_state u = {0};
-    a.layout = BSNX_LAYOUT_AMI;
-    int hint = a.hold_enabled;
-    assert(!ui_ami_input(&a, &u, 0, 1, 1) && a.hold_enabled == !hint && u.dirty);
-    assert(!ui_ami_input(&a, &u, 1, 0, 1) && u.ami_tab == 1 && u.ami_item == 0 && u.ask_save);
-    u.ask_save = 0;
-    u.ami_tab = 0; u.ami_item = 0; a.monitor = BSNX_MONITOR_BLUE;
-    assert(!ui_ami_input(&a, &u, 0, -1, 1) && u.ami_item == 2 && a.monitor == BSNX_MONITOR_VGA);
-    u.ami_tab = 1; u.ami_item = 0;
-    assert(!ui_ami_input(&a, &u, 0, 1, 1) && u.ask_exit);
-    u.ask_exit = 0; u.dirty = 0;
-    assert(ui_ami_input(&a, &u, 0, 0, 1) == 1);
-    assert(!ui_ami_input(&a, &u, -1, 0, 1) && a.layout == BSNX_LAYOUT_CLASSIC && u.row == UI_LAYOUT);
+    a.layout = BSNX_LAYOUT_AMI; a.monitor = BSNX_MONITOR_BLUE;
+    ui_change(&a, &u, 0, 1);  assert(u.row == UI_STYLE && !u.dirty);
+    ui_change(&a, &u, 1, 0);  assert(a.monitor == BSNX_MONITOR_VGA && u.dirty);
+    ui_change(&a, &u, -1, 0); assert(a.monitor == BSNX_MONITOR_BLUE);
+    ui_change(&a, &u, 0, 1);  assert(u.row == UI_HINT);
+    ui_change(&a, &u, 0, 1);  assert(u.row == UI_SAVE);
+    ui_change(&a, &u, 0, 1);  assert(u.row == UI_LAYOUT);
+    ui_change(&a, &u, 1, 0);  assert(a.layout == BSNX_LAYOUT_CLASSIC && u.row == UI_LAYOUT);
+    ui_change(&a, &u, -1, 0); assert(a.layout == BSNX_LAYOUT_AMI);
     /* 12. the holiday module never replaces an AMI picture */
     f = fopen("m.ini", "w"); assert(f); fputs("holidays = on\nlayout = ami\n", f); fclose(f);
     hol_cfg hc; hol_load_config("m.ini", &hc, out, sizeof out);
