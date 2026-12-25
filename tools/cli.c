@@ -1,6 +1,6 @@
 /* Host-side test driver: renders with the same code the Switch app uses.
  *   bsnx_cli [key=value ...] --rgba out.rgba --bmp out.bmp
- * keys: cfw firmware emmc sd logo hold hold_key hold_timing bootloader memory year name holder */
+ * keys: layout cfw firmware emmc sd logo hold hold_key hold_timing bootloader memory year name holder */
 #include "../src/render.h"
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +23,7 @@ int main(int argc, char **argv) {
         char *eq = strchr(argv[a], '='); if (!eq) return 2; *eq = 0; const char *k = argv[a], *v = eq + 1;
         #define S(field) sset(in.field, sizeof in.field, v)
         if      (!strcmp(k, "cfw"))        { if (bsnx_apply_cfw_preset(&in, v)) return 3; }
+        else if (!strcmp(k, "layout"))     { int l = bsnx_layout_from_name(v); if (l < 0) return 3; in.layout = l; }
         else if (!strcmp(k, "firmware"))   S(firmware);
         else if (!strcmp(k, "emmc"))       S(emmc);
         else if (!strcmp(k, "sd"))         S(sd);

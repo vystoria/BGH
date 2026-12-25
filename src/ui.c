@@ -4,7 +4,7 @@
 #include <string.h>
 
 #ifndef BSNX_VERSION
-#define BSNX_VERSION "1.2.1"
+#define BSNX_VERSION "1.3.0"
 #endif
 
 #define BLUE   0xFF0000AAu
@@ -12,6 +12,7 @@
 #define YELLOW 0xFFFFFF55u
 #define WHITE_ 0xFFFFFFFFu
 #define RED    0xFFAA0000u
+#define BLACK_ 0xFF000000u
 
 static void rect(uint32_t *fb, int x, int y, int w, int h, uint32_t c) {
     int x0 = x < 0 ? 0 : x;
@@ -58,6 +59,7 @@ static void text(uint32_t *fb, int x, int y, const char *s, uint32_t c, int max)
 
 void ui_preview_info(const bsnx_info *info, const ui_state *s, bsnx_info *out) {
     *out = *info;
+    if (info->layout == BSNX_LAYOUT_AMI) return;   /* AMI layout: fixed palette, no classic themes */
     int season = HOL_NONE;
     if (s->row == UI_HALLOWEEN) season = HOL_HALLOWEEN;
     else if (s->row == UI_NEWYEAR) season = HOL_NEWYEAR;
@@ -71,7 +73,10 @@ void ui_preview_info(const bsnx_info *info, const ui_state *s, bsnx_info *out) {
 static const char *season_name(int season, const bsnx_info *info, char *buf, size_t n) {
     if (season == HOL_HALLOWEEN) return "HALLOWEEN";
     if (season == HOL_NEWYEAR)   return "NEW YEAR";
-    snprintf(buf, n, "%s", bsnx_monitor_name(info->monitor));
+    int recoloured = info->monitor == BSNX_MONITOR_BLUE &&
+        (info->custom_text != BSNX_BLUE_TEXT || info->custom_highlight != BSNX_BLUE_HI ||
+         info->custom_background != BSNX_BLUE_BG || info->custom_logo != BSNX_BLUE_LOGO);
+    snprintf(buf, n, "%s", recoloured ? "custom" : bsnx_monitor_name(info->monitor));
     for (char *p = buf; *p; p++) *p = (char)toupper((unsigned char)*p);
     return buf;
 }
@@ -122,7 +127,8 @@ static void info_page(const ui_state *s, uint32_t *fb) {
 }
 
 static int pic_same(const bsnx_info *a, const bsnx_info *b) {
-    return a->show_serial == b->show_serial &&
+    return a->layout == b->layout &&
+           a->show_serial == b->show_serial &&
            a->text_color == b->text_color &&
            a->vga_logo == b->vga_logo &&
            a->monitor == b->monitor &&
@@ -140,6 +146,8 @@ static int pic_same(const bsnx_info *a, const bsnx_info *b) {
            !strcmp(a->product, b->product) &&
            !strcmp(a->firmware, b->firmware) &&
            !strcmp(a->cpu, b->cpu) &&
+           !strcmp(a->cpu_speed, b->cpu_speed) &&
+           !strcmp(a->cpu_count, b->cpu_count) &&
            !strcmp(a->memory_test, b->memory_test) &&
            !strcmp(a->emmc, b->emmc) &&
            !strcmp(a->sd, b->sd) &&
@@ -157,26 +165,152 @@ static int pic_same(const bsnx_info *a, const bsnx_info *b) {
            !strcmp(a->bootloader, b->bootloader);
 }
 
+/* ---------- AMI layout: Aptio Setup Utility style menu ---------- */
+enum { AMI_MAIN, AMI_EXIT, AMI_TABS };
+static const int AMI_COUNT[AMI_TABS] = { 3, 2 };   /* selectable items on each screen */
+
+int ui_ami_input(bsnx_info *info, ui_state *s, int step, int move, int enter) {
+    if (step) { s->ami_tab = (s->ami_tab + AMI_TABS + step) % AMI_TABS; s->ami_item = 0; }
+    if (move) s->ami_item = (s->ami_item + AMI_COUNT[s->ami_tab] + move) % AMI_COUNT[s->ami_tab];
+    if (!enter) return 0;
+    if (s->ami_tab == AMI_MAIN) {
+        if (s->ami_item == 0) { info->layout = BSNX_LAYOUT_CLASSIC; s->row = UI_LAYOUT; }
+        else if (s->ami_item == 1) info->hold_enabled = !info->hold_enabled;
+        else {
+            const int n = BSNX_MONITOR_HALLOWEEN;      /* holiday pictures are classic only */
+            info->monitor = ((info->monitor < n ? info->monitor : 0) + 1) % n;
+        }
+        s->dirty = 1;
+    } else if (s->ami_item == 0) s->ask_save = 1;
+    else if (s->dirty) s->ask_exit = 1;
+    else return 1;
+    return 0;
+}
+
+static void centered(uint32_t *fb, int y, const char *s, uint32_t c) {
+    int x = (BSNX_W - (int)strlen(s) * 16) / 2;
+    text(fb, x < 0 ? 0 : x, y, s, c, 80);
+}
+
+static void ami_field(uint32_t *fb, int y, const char *label, const char *value, uint32_t c) {
+    text(fb, 32, y, label, c, 20);
+    text(fb, 368, y, value, c, 28);
+}
+
+static void ami_popup(uint32_t *fb, const char *question) {
+    rect(fb, 320, 256, 640, 192, BLUE);
+    frame(fb, 328, 264, 624, 176);
+    centered(fb, 288, question, WHITE_);
+    rect(fb, 432, 368, 160, 32, GRAY);
+    text(fb, 448, 368, "A: Yes", BLUE, 8);
+    text(fb, 720, 368, "B: No", WHITE_, 8);
+}
+
+static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb) {
+    static const char *const TABS[AMI_TABS] = { "Main", "Save & Exit" };
+    static const char *const HELP[AMI_TABS][3] = {
+        { "Boot picture style.\nClassic opens the\nAward-style menu with\nthemes and holidays.",
+          "Show the \"Hold ... to\nenter\" line on the\nboot picture.",
+          "Colors of the boot\npicture. Shared with\nthe Classic layout." },
+        { "Write config.ini and\nthe boot picture.",
+          "Close the app without\nsaving the changes." } };
+    char buf[96], theme[24];
+
+    rect(fb, 0, 0, BSNX_W, BSNX_H, GRAY);
+    rect(fb, 0, 0, BSNX_W, 64, BLUE);
+    snprintf(buf, sizeof buf, "Aptio Setup Utility - Copyright (C) %.8s American Megatrends, Inc.", info->copyright_year);
+    centered(fb, 0, buf, WHITE_);
+    for (int i = 0, x = 32; i < AMI_TABS; i++) {
+        int w = ((int)strlen(TABS[i]) + 2) * 16;
+        if (i == s->ami_tab && !s->info_page) rect(fb, x, 32, w, 32, GRAY);
+        text(fb, x + 16, 32, TABS[i], i == s->ami_tab && !s->info_page ? BLUE : GRAY, 20);
+        x += w + 16;
+    }
+    rect(fb, 0, 688 - 8, BSNX_W, 40, BLUE);
+    snprintf(buf, sizeof buf, "Version %s. Copyright (C) %.8s American Megatrends, Inc.", BSNX_VERSION, info->copyright_year);
+    centered(fb, 684, buf, WHITE_);
+    rect(fb, 8, 72, BSNX_W - 16, 2, BLUE);
+    rect(fb, 8, 670, BSNX_W - 16, 2, BLUE);
+    rect(fb, 8, 72, 2, 600, BLUE);
+    rect(fb, BSNX_W - 10, 72, 2, 600, BLUE);
+
+    if (s->info_page) {
+        int y = 96;
+        text(fb, 32, y, "System Log", BLACK_, 40); y += 48;
+        if (s->report) y = draw_lines(fb, 32, y, 528, s->report, BLUE, 76);
+        if (s->log && *s->log) y = draw_lines(fb, 32, y, 544, s->log, RED, 76);
+        if (s->status && *s->status) draw_lines(fb, 32, 576, 608, s->status, RED, 76);
+        text(fb, 32, 638, "B / Y: Back", BLUE, 40);
+        return;
+    }
+    rect(fb, 832, 72, 2, 600, BLUE);
+
+    if (s->ami_tab == AMI_MAIN) {
+        text(fb, 32, 88, "BIOS Information", BLACK_, 30);
+        ami_field(fb, 120, "Firmware Version", info->firmware, BLACK_);
+        snprintf(buf, sizeof buf, "%s %s", info->cfw_name, info->cfw_version);
+        ami_field(fb, 152, "CFW", buf, BLACK_);
+        ami_field(fb, 184, "Build Date", info->build_date[0] ? info->build_date : "Unknown", BLACK_);
+        snprintf(buf, sizeof buf, "%s %s", info->product, info->model_code);
+        ami_field(fb, 232, "Platform", buf, BLACK_);
+        ami_field(fb, 264, "Processor", info->cpu, BLACK_);
+        snprintf(buf, sizeof buf, "%s / %s", info->cpu_speed, info->cpu_count);
+        ami_field(fb, 296, "Speed / Count", buf, BLACK_);
+        ami_field(fb, 328, "Total Memory", info->memory_test, BLACK_);
+        ami_field(fb, 360, "Internal Storage", info->emmc, BLACK_);
+        ami_field(fb, 392, "SD Card", info->sd, BLACK_);
+        ami_field(fb, 424, "emuMMC", info->secondary_master, BLACK_);
+        if (s->year) snprintf(buf, sizeof buf, "[%02d/%02d/%04d]", s->month, s->day, s->year);
+        else snprintf(buf, sizeof buf, "[Not set]");
+        ami_field(fb, 464, "System Date", buf, BLACK_);
+        ami_field(fb, 520, "BIOS Layout", "[AMI POST]", s->ami_item == 0 ? WHITE_ : BLUE);
+        ami_field(fb, 552, "Boot Hint", info->hold_enabled ? "[Enabled]" : "[Disabled]", s->ami_item == 1 ? WHITE_ : BLUE);
+        snprintf(buf, sizeof buf, "[%s]", info->monitor < BSNX_MONITOR_HALLOWEEN
+                 ? season_name(HOL_NONE, info, theme, sizeof theme) : "VGA");
+        ami_field(fb, 584, "Color Theme", buf, s->ami_item == 2 ? WHITE_ : BLUE);
+    } else {
+        text(fb, 32, 88, "Save Options", BLACK_, 30);
+        text(fb, 32, 136, "Save Changes and Apply", s->ami_item == 0 ? WHITE_ : BLUE, 40);
+        text(fb, 32, 168, "Discard Changes and Exit", s->ami_item == 1 ? WHITE_ : BLUE, 40);
+    }
+
+    draw_lines(fb, 848, 88, 216, HELP[s->ami_tab][s->ami_item], BLUE, 25);
+    rect(fb, 832, 360, 440, 2, BLUE);
+    /* CP437: 0x1B 0x1A = left/right arrows, 0x18 0x19 = up/down arrows */
+    draw_lines(fb, 848, 376, 632,
+               "\x1B\x1A: Select Screen\n\x18\x19: Select Item\nA: Select/Change\n-: Save & Apply\n"
+               "X: Preview Picture\nY: System Log\n+: Exit", BLUE, 25);
+
+    if (s->dirty) text(fb, 32, 632, "* changes are not saved", RED, 48);
+    else if (s->status) text(fb, 32, 632, s->status, BLUE, 48);
+
+    if (s->ask_exit)      ami_popup(fb, "Quit without saving?");
+    else if (s->ask_save) ami_popup(fb, "Save configuration and apply?");
+}
+
 void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *scratch) {
+    if (info->layout == BSNX_LAYOUT_AMI) { ami_draw(info, s, fb); return; }
     rect(fb, 0, 0, BSNX_W, BSNX_H, BLUE);
     if (s->info_page) { info_page(s, fb); return; }
     bars(fb, s->ask_exit ? "Discard changes?   A Yes   B No"
                          : "UP/DOWN Select  LEFT/RIGHT Change  A Save  X Preview  Y Info  + Exit");
     frame(fb, 8, 48, 610, 576); frame(fb, 632, 48, 642, 386); frame(fb, 632, 464, 642, 160);
 
-    static const int ROW_Y[UI_ROWS] = { 96, 144, 192, 288, 320, 352, 544 };
-    static const char *LABEL[UI_ROWS] = { "Everyday style", "Boot hint", "Serial number",
+    static const int ROW_Y[UI_ROWS] = { 96, 176, 208, 240, 320, 352, 384, 544 };
+    static const char *LABEL[UI_ROWS] = { "Layout", "Everyday style", "Boot hint", "Serial number",
                                           "Switch by date", "Halloween", "New Year", "> SAVE AND APPLY" };
     const hol_cfg *h = &info->holidays;
     char buf[64], name[24];
-    text(fb, 48, 64, "EVERY DAY", GRAY, 30);
-    text(fb, 48, 256, "HOLIDAYS", GRAY, 30);
+    text(fb, 48, 64, "LAYOUT", GRAY, 30);
+    text(fb, 48, 144, "EVERY DAY", GRAY, 30);
+    text(fb, 48, 288, "HOLIDAYS", GRAY, 30);
     rect(fb, 32, ROW_Y[s->row], 560, 32, RED);
     for (int r = 0; r < UI_ROWS; r++) {
         int off = !h->enabled && (r == UI_HALLOWEEN || r == UI_NEWYEAR);
         text(fb, 48, ROW_Y[r], LABEL[r], r == s->row ? WHITE_ : off ? GRAY : YELLOW, 30);
         if (r == UI_SAVE) continue;
-        if (r == UI_STYLE)         snprintf(buf, sizeof buf, "< %s >", season_name(HOL_NONE, info, name, sizeof name));
+        if (r == UI_LAYOUT)        snprintf(buf, sizeof buf, "< CLASSIC >");
+        else if (r == UI_STYLE)    snprintf(buf, sizeof buf, "< %s >", season_name(HOL_NONE, info, name, sizeof name));
         else if (r == UI_HINT)     snprintf(buf, sizeof buf, "< %s >", info->hold_enabled ? "ON" : "OFF");
         else if (r == UI_SERIAL)   snprintf(buf, sizeof buf, "< %s >", info->show_serial ? "ON" : "OFF");
         else if (r == UI_HOLIDAYS) snprintf(buf, sizeof buf, "< %s >", h->enabled ? "ON" : "OFF");

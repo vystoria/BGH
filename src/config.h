@@ -10,7 +10,7 @@ typedef struct {
 } bsnx_config_kv;
 
 /* Reads "key=value" lines (# or ; start a comment) and applies them on top of *info.
- * Keys: cfw name holder year version product cpu logo hold hold_key hold_timing bootloader
+ * Keys: layout cfw name holder year version product cpu cpu_speed cpu_count logo hold hold_key hold_timing bootloader
  *       memory firmware emmc sd secondary_master secondary_slave show_serial board_line
  *       bios_id line1 line2 line3 line4 output monitor color highlight background logo_color
  *       holidays halloween_dates newyear_dates

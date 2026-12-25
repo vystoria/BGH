@@ -27,7 +27,7 @@
 #define NEWYEAR_AHEAD 5                                  /* New Year pictures prepared in advance */
 
 #ifndef BSNX_VERSION            /* set from APP_VERSION in the Makefile */
-#define BSNX_VERSION "1.2.1"
+#define BSNX_VERSION "1.3.0"
 #endif
 
 static uint32_t g_fb[BSNX_W * BSNX_H];        /* picture being written / screen */
@@ -75,6 +75,30 @@ static int probe_memory(bsnx_info *info, char *report, size_t rsz) {
     snprintf(info->memory_test, sizeof info->memory_test, "%uK OK", nominal * 1048576u);
     rep(report, rsz, "  memory        : %u GiB (%.2f GiB seen by the system)\n", nominal, gib);
     return 1;
+}
+
+/* Current CPU clock: clkrst on firmware 8.0.0+, pcv before. The core count is not probed: the system
+ * only reports the 3 cores an application may use, while every Switch SoC has 4. */
+static void probe_cpu(bsnx_info *info, char *report, size_t rsz) {
+    u32 hz = 0;
+    if (hosversionAtLeast(8, 0, 0)) {
+        if (R_SUCCEEDED(clkrstInitialize())) {
+            ClkrstSession s;
+            if (R_SUCCEEDED(clkrstOpenSession(&s, PcvModuleId_CpuBus, 3))) {
+                if (R_FAILED(clkrstGetClockRate(&s, &hz))) hz = 0;
+                clkrstCloseSession(&s);
+            }
+            clkrstExit();
+        }
+    } else if (R_SUCCEEDED(pcvInitialize())) {
+        if (R_FAILED(pcvGetClockRate(PcvModule_CpuBus, &hz))) hz = 0;
+        pcvExit();
+    }
+    if (hz >= 100000000u) {
+        unsigned c = (hz + 5000000u) / 10000000u;   /* hundredths of GHz */
+        snprintf(info->cpu_speed, sizeof info->cpu_speed, "%u.%02uGHz", c / 100u, c % 100u);
+        rep(report, rsz, "  CPU clock     : %s\n", info->cpu_speed);
+    } else rep(report, rsz, "  CPU clock     : could not read (using %s)\n", info->cpu_speed);
 }
 
 /* Current date from the console clock for bios_id (ignored if the clock is obviously unset). */
@@ -211,6 +235,8 @@ static void probe_system(bsnx_info *info, char *report, size_t rsz) {
         } else rep(report, rsz, "  SD card       : could not read (using %s)\n", info->sd);
     }
 
+    probe_cpu(info, report, rsz);
+
     /* --- memory, date --- */
     snprintf(info->memory_test, sizeof info->memory_test, "4194304K OK");   /* fallback: 4 GiB, what nearly every Switch has */
     if (!probe_memory(info, report, rsz)) rep(report, rsz, "  memory        : could not read (using %s)\n", info->memory_test);
@@ -283,8 +309,8 @@ static int install_picture(const char *src, const char *out, char *msg, size_t m
     return 0;
 }
 
-/* Copies the module from inside the .nro to the Atmosphere folder and switches it on. */
-static int module_install(void) {
+/* Copies the module from inside the .nro to the Atmosphere folder (does not switch it on). */
+static int module_copy(void) {
     if (!dir_exists("sdmc:/atmosphere")) return -1;
     if (R_FAILED(romfsInit())) return -1;
     mkdir("sdmc:/atmosphere/contents", 0777);
@@ -302,6 +328,12 @@ static int module_install(void) {
         FILE *f = fopen(MODULE_DIR "/toolbox.json", "w");       /* name shown by module managers */
         if (f) { fputs("{ \"name\": \"Bootscreen holidays\", \"tid\": \"" MODULE_ID "\", \"requires_reboot\": true }\n", f); fclose(f); }
     }
+    return 0;
+}
+
+/* Up-to-date module files + boot2 flag. */
+static int module_install(void) {
+    if (module_copy()) return -1;
     if (!bsnx_file_exists(MODULE_FLAG)) {
         FILE *f = fopen(MODULE_FLAG, "w");
         if (!f) return -1;
@@ -320,15 +352,18 @@ static int today(int *year, int *month, int *day) {
     return 1;
 }
 
-/* Puts the right picture on screen. With holidays on it first prepares every picture the module picks from.
+/* Puts the right picture on screen. With holidays on (classic layout only) it first prepares every
+ * picture the module picks from. The AMI layout is always a single fixed-palette picture, so there
+ * the holiday module is switched off and its log cleared even if holidays = on in config.ini.
  * Returns: 0 = OK, 1 = saved with warning, -1 = error. */
 static int apply(const bsnx_info *base, const char *out, char *msg, size_t msz) {
     int year = 0, month = 0, day = 0, dated = today(&year, &month, &day);
     bsnx_info pic = *base;
+    int classic = pic.layout == BSNX_LAYOUT_CLASSIC;
     if (pic.monitor >= BSNX_MONITOR_HALLOWEEN) pic.monitor = BSNX_MONITOR_VGA;  /* normal picture must not be holiday */
     if (dated) pic.newyear_year = hol_newyear_year(year, month);
 
-    if (!base->holidays.enabled) {
+    if (!classic || !base->holidays.enabled) {
         remove(MODULE_FLAG);
         remove(MODULE_LOG);   /* clear stale log so re-enabling truthfully says "reboot to start" */
         if (write_picture(&pic, out, 1, msg, msz)) return -1;
@@ -390,8 +425,9 @@ static int save(const bsnx_info *info, const char *out, char *msg, size_t msz) {
         snprintf(msg, msz, "could not create config.ini");
         return -1;
     }
-    bsnx_config_kv kvs[4];
+    bsnx_config_kv kvs[5];
     size_t n = 0;
+    kvs[n].key = "layout";       kvs[n].value = bsnx_layout_name(info->layout); n++;
     if (info->monitor < BSNX_MONITOR_HALLOWEEN) {
         kvs[n].key = "monitor"; kvs[n].value = bsnx_monitor_name(info->monitor); n++;
     }
@@ -451,7 +487,9 @@ int main(int argc, char **argv) {
     else if (!status[0]) snprintf(status, sizeof status, "could not read config.ini");
     if (problems) snprintf(status, sizeof status, "config.ini has problems, press Y");
     bsnx_compose_lines(&info);
-    if (info.holidays.enabled) module_install();             /* brings the module up to date after an app update */
+    /* bring the module up to date after an app update; in the AMI layout only if it is already there */
+    if (info.holidays.enabled && info.layout == BSNX_LAYOUT_CLASSIC) module_install();
+    else if (bsnx_file_exists(MODULE_EXEFS)) module_copy();
 
     Framebuffer fb;
     if (R_FAILED(framebufferCreate(&fb, nwindowGetDefault(), BSNX_W, BSNX_H, PIXEL_FORMAT_RGBA_8888, 2))) return 1;
@@ -462,7 +500,7 @@ int main(int argc, char **argv) {
     int redraw = 1, full = 0, present_left = 2;
     AppletFocusState last_focus = appletGetFocusState();
     const u64 WATCH_BTNS = HidNpadButton_A | HidNpadButton_B | HidNpadButton_X | HidNpadButton_Y |
-                           HidNpadButton_Plus | HidNpadButton_AnyUp | HidNpadButton_AnyDown |
+                           HidNpadButton_Plus | HidNpadButton_Minus | HidNpadButton_AnyUp | HidNpadButton_AnyDown |
                            HidNpadButton_AnyLeft | HidNpadButton_AnyRight;
     while (appletMainLoop()) {
         AppletFocusState focus = appletGetFocusState();
@@ -477,19 +515,32 @@ int main(int argc, char **argv) {
         if (full)              { if (down & (HidNpadButton_B | HidNpadButton_X)) full = 0; }
         else if (ui.info_page) { if (down & (HidNpadButton_B | HidNpadButton_Y)) ui.info_page = 0; }
         else if (ui.ask_exit)  { if (down & HidNpadButton_A) break; if (down & HidNpadButton_B) ui.ask_exit = 0; }
+        else if (ui.ask_save)  {
+            if (down & (HidNpadButton_A | HidNpadButton_B)) ui.ask_save = 0;
+            if (down & HidNpadButton_A) do_save = 1;
+        }
         else {
             int step = (down & HidNpadButton_AnyRight) ? 1 : (down & HidNpadButton_AnyLeft) ? -1 : 0;
-            if (down & HidNpadButton_AnyUp)   ui.row = (ui.row + UI_ROWS - 1) % UI_ROWS;
-            if (down & HidNpadButton_AnyDown) ui.row = (ui.row + 1) % UI_ROWS;
-            if (step && ui.row <= UI_HOLIDAYS) {
-                const int n = BSNX_MONITOR_HALLOWEEN;          /* everyday styles come before the holiday ones */
-                if (ui.row == UI_STYLE)       info.monitor = info.monitor >= n ? 0 : (info.monitor + n + step) % n;
-                else if (ui.row == UI_HINT)   info.hold_enabled = !info.hold_enabled;
-                else if (ui.row == UI_SERIAL) info.show_serial = !info.show_serial;
-                else                          info.holidays.enabled = !info.holidays.enabled;
-                ui.dirty = 1;
+            int move = (down & HidNpadButton_AnyDown) ? 1 : (down & HidNpadButton_AnyUp) ? -1 : 0;
+            if (info.layout == BSNX_LAYOUT_AMI) {
+                /* Aptio-style controls: left/right = screen, A = Enter, minus = F10 */
+                if (ui_ami_input(&info, &ui, step, move, (down & HidNpadButton_A) != 0)) break;
+                if (down & HidNpadButton_Minus) ui.ask_save = 1;
+            } else {
+                if (move) ui.row = (ui.row + UI_ROWS + move) % UI_ROWS;
+                if (step && ui.row <= UI_HOLIDAYS) {
+                    const int n = BSNX_MONITOR_HALLOWEEN;      /* everyday styles come before the holiday ones */
+                    if (ui.row == UI_LAYOUT) {
+                        info.layout = BSNX_LAYOUT_AMI;
+                        ui.ami_tab = ui.ami_item = 0;
+                    } else if (ui.row == UI_STYLE)  info.monitor = info.monitor >= n ? 0 : (info.monitor + n + step) % n;
+                    else if (ui.row == UI_HINT)     info.hold_enabled = !info.hold_enabled;
+                    else if (ui.row == UI_SERIAL)   info.show_serial = !info.show_serial;
+                    else                            info.holidays.enabled = !info.holidays.enabled;
+                    ui.dirty = 1;
+                }
+                if (down & HidNpadButton_A) do_save = 1;
             }
-            if (down & HidNpadButton_A) do_save = 1;
             if (down & HidNpadButton_X) full = 1;
             if (down & HidNpadButton_Y) ui.info_page = 1;
             if (down & HidNpadButton_Plus) { if (!ui.dirty) break; ui.ask_exit = 1; }

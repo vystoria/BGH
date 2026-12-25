@@ -1,12 +1,12 @@
 # Host build of the renderer + tests (PC only). The Switch build uses the main Makefile (devkitPro).
 CORE = src/render.c src/holiday.c src/files.c
-HDRS = src/render.h src/holiday.h src/files.h src/holiday_art.h src/font437.h src/sprites.h
+HDRS = src/render.h src/holiday.h src/files.h src/holiday_art.h src/font437.h src/sprites.h src/ami_logo.h
 HOST_CFLAGS = -O2 -Wall -Wextra
 
 bsnx_cli: tools/cli.c $(CORE) $(HDRS)
 	$(CC) $(HOST_CFLAGS) -o $@ tools/cli.c $(CORE)
-config_test: tools/config_test.c src/config.c src/config.h $(CORE) $(HDRS)
-	$(CC) $(HOST_CFLAGS) -o $@ tools/config_test.c src/config.c $(CORE)
+config_test: tools/config_test.c src/config.c src/config.h src/ui.c src/ui.h $(CORE) $(HDRS)
+	$(CC) $(HOST_CFLAGS) -o $@ tools/config_test.c src/config.c src/ui.c $(CORE)
 holiday_test: tools/holiday_test.c src/config.c src/config.h $(CORE) $(HDRS)
 	$(CC) $(HOST_CFLAGS) -o $@ tools/holiday_test.c src/config.c $(CORE)
 ui_check: src/ui.c src/ui.h $(HDRS)
@@ -17,7 +17,7 @@ test: bsnx_cli config_test holiday_test ui_check
 	python3 test/holiday_compare.py
 	python3 test/compare.py
 san: tools/config_test.c tools/holiday_test.c src/config.c $(CORE) $(HDRS)
-	$(CC) -O1 -g -Wall -Wextra -fsanitize=address,undefined -o config_test_san tools/config_test.c src/config.c $(CORE)
+	$(CC) -O1 -g -Wall -Wextra -fsanitize=address,undefined -o config_test_san tools/config_test.c src/config.c src/ui.c $(CORE)
 	$(CC) -O1 -g -Wall -Wextra -fsanitize=address,undefined -o holiday_test_san tools/holiday_test.c src/config.c $(CORE)
 	./config_test_san
 	./holiday_test_san

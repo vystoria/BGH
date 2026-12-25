@@ -15,16 +15,22 @@
 
 enum { BSNX_LOGO_NONE = 0, BSNX_LOGO_ENERGY_STAR, BSNX_LOGO_ENERGY_STAR_ATMOSPHERE, BSNX_LOGO_ATMOSPHERE };
 
+/* Layout: classic = Award-style POST with Energy Star logo and VGA themes;
+ * ami = AMI POST-style screen with the fixed VGA palette (classic themes, logos, holidays and
+ * custom/serial lines are ignored). */
+enum { BSNX_LAYOUT_CLASSIC = 0, BSNX_LAYOUT_AMI, BSNX_LAYOUT_COUNT };
+
 /* Picture style: colour VGA, monochrome VGA, green (P39) or amber (P3) phosphor, inverse, own colours,
- * or one of the holiday pictures. */
+ * or one of the holiday pictures. Classic layout only. */
 enum { BSNX_MONITOR_VGA = 0, BSNX_MONITOR_VGA_MONO, BSNX_MONITOR_GREEN, BSNX_MONITOR_AMBER,
-       BSNX_MONITOR_INVERSE, BSNX_MONITOR_CUSTOM, BSNX_MONITOR_HALLOWEEN, BSNX_MONITOR_NEWYEAR, BSNX_MONITOR_COUNT };
+       BSNX_MONITOR_INVERSE, BSNX_MONITOR_BLUE, BSNX_MONITOR_HALLOWEEN, BSNX_MONITOR_NEWYEAR, BSNX_MONITOR_COUNT };
 
 /* holiday art starts here; text lines next to it are cut at this column */
 #define BSNX_ART_X 650
 
 /* Every string is drawn exactly as given. '_' toggles white/gray like in the web tool. */
 typedef struct {
+    int layout;               /* BSNX_LAYOUT_CLASSIC or BSNX_LAYOUT_AMI                          */
     char cfw_name[48];        /* "Atmosphere"                       (line 1, top-left) */
     char cfw_version[24];     /* "1.9.5" -> line 1 becomes "Atmosphere 1.9.5"; empty = not shown        */
     char copyright_holder[48];/* "Team ReSwitched"                   (line 2)           */
@@ -32,6 +38,8 @@ typedef struct {
     char product[40];         /* "Nintendo Switch" / "... Lite" / "... OLED" -> "<product> (ver 8.0.1)" */
     char firmware[24];        /* "8.0.1"                                                 */
     char cpu[48];             /* "Nvidia Tegra X1 SoC"          -> "Main Processor : ..." */
+    char cpu_speed[16];       /* "1.02GHz", read from the system (AMI layout)           */
+    char cpu_count[8];        /* "4" CPU cores (AMI layout)                             */
     char memory_test[24];     /* "65920K OK"                                             */
     char emmc[16];            /* "32G" / "No"   -> "... 32G Internal Storage"           */
     char sd[16];              /* "128G" / "Unknown" / "No" -> "... 128G SD Card"        */
@@ -49,7 +57,7 @@ typedef struct {
     int  vga_logo;            /* 1 = recolour the pure #0000FF/#FFFF00/#00FF00 pixels of the logos to VGA bright blue/yellow/green */
     int  board_line_set, bios_id_set;   /* set when config.ini gave a value: compose() then leaves it alone */
     int  monitor;             /* BSNX_MONITOR_*                                          */
-    uint32_t custom_text, custom_highlight, custom_background, custom_logo;   /* for monitor = custom */
+    uint32_t custom_text, custom_highlight, custom_background, custom_logo;   /* for monitor = blue */
     int  newyear_year;        /* big number on the New Year picture; 0 = not shown, compose() takes it from build_date */
     hol_cfg holidays;         /* automatic holiday pictures                              */
     int  side_logo;           /* BSNX_LOGO_*                                             */
@@ -65,7 +73,16 @@ void bsnx_info_defaults(bsnx_info *i);
 int  bsnx_apply_cfw_preset(bsnx_info *i, const char *cfw);
 /* "none" | "energystar" | "energystar_atmosphere" | "atmosphere" -> BSNX_LOGO_*, or -1 */
 int  bsnx_logo_from_name(const char *name);
-/* "vga" | "vga_mono" | "green" | "amber" | "inverse" | "custom" | "halloween" | "newyear" -> BSNX_MONITOR_*, or -1 */
+/* "classic" | "ami" -> BSNX_LAYOUT_*, or -1 */
+int  bsnx_layout_from_name(const char *name);
+const char *bsnx_layout_name(int layout);
+/* Colours of the blue theme; config.ini can replace them. */
+#define BSNX_BLUE_TEXT 0xFF55FFFFu
+#define BSNX_BLUE_HI   0xFFFFFF55u
+#define BSNX_BLUE_BG   0xFF0000AAu
+#define BSNX_BLUE_LOGO 0xFFFFFFFFu
+
+/* "vga" | "vga_mono" | "green" | "amber" | "inverse" | "blue" (old name: "custom") | "halloween" | "newyear" -> BSNX_MONITOR_*, or -1 */
 int  bsnx_monitor_from_name(const char *name);
 const char *bsnx_monitor_name(int monitor);
 /* One of the 16 VGA colour names or "#RRGGBB" -> 0xAARRGGBB in *out. Returns 0, or -1 if not a colour. */
