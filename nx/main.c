@@ -27,7 +27,7 @@
 #define NEWYEAR_AHEAD 5                                  /* New Year pictures prepared in advance */
 
 #ifndef BSNX_VERSION            /* set from APP_VERSION in the Makefile */
-#define BSNX_VERSION "1.3.0"
+#define BSNX_VERSION "1.3.1"
 #endif
 
 static uint32_t g_fb[BSNX_W * BSNX_H];        /* picture being written / screen */
@@ -500,7 +500,7 @@ int main(int argc, char **argv) {
     int redraw = 1, full = 0, present_left = 2;
     AppletFocusState last_focus = appletGetFocusState();
     const u64 WATCH_BTNS = HidNpadButton_A | HidNpadButton_B | HidNpadButton_X | HidNpadButton_Y |
-                           HidNpadButton_Plus | HidNpadButton_Minus | HidNpadButton_AnyUp | HidNpadButton_AnyDown |
+                           HidNpadButton_Plus | HidNpadButton_AnyUp | HidNpadButton_AnyDown |
                            HidNpadButton_AnyLeft | HidNpadButton_AnyRight;
     while (appletMainLoop()) {
         AppletFocusState focus = appletGetFocusState();
@@ -515,32 +515,12 @@ int main(int argc, char **argv) {
         if (full)              { if (down & (HidNpadButton_B | HidNpadButton_X)) full = 0; }
         else if (ui.info_page) { if (down & (HidNpadButton_B | HidNpadButton_Y)) ui.info_page = 0; }
         else if (ui.ask_exit)  { if (down & HidNpadButton_A) break; if (down & HidNpadButton_B) ui.ask_exit = 0; }
-        else if (ui.ask_save)  {
-            if (down & (HidNpadButton_A | HidNpadButton_B)) ui.ask_save = 0;
-            if (down & HidNpadButton_A) do_save = 1;
-        }
         else {
+            /* the same controls in both layouts */
             int step = (down & HidNpadButton_AnyRight) ? 1 : (down & HidNpadButton_AnyLeft) ? -1 : 0;
             int move = (down & HidNpadButton_AnyDown) ? 1 : (down & HidNpadButton_AnyUp) ? -1 : 0;
-            if (info.layout == BSNX_LAYOUT_AMI) {
-                /* Aptio-style controls: left/right = screen, A = Enter, minus = F10 */
-                if (ui_ami_input(&info, &ui, step, move, (down & HidNpadButton_A) != 0)) break;
-                if (down & HidNpadButton_Minus) ui.ask_save = 1;
-            } else {
-                if (move) ui.row = (ui.row + UI_ROWS + move) % UI_ROWS;
-                if (step && ui.row <= UI_HOLIDAYS) {
-                    const int n = BSNX_MONITOR_HALLOWEEN;      /* everyday styles come before the holiday ones */
-                    if (ui.row == UI_LAYOUT) {
-                        info.layout = BSNX_LAYOUT_AMI;
-                        ui.ami_tab = ui.ami_item = 0;
-                    } else if (ui.row == UI_STYLE)  info.monitor = info.monitor >= n ? 0 : (info.monitor + n + step) % n;
-                    else if (ui.row == UI_HINT)     info.hold_enabled = !info.hold_enabled;
-                    else if (ui.row == UI_SERIAL)   info.show_serial = !info.show_serial;
-                    else                            info.holidays.enabled = !info.holidays.enabled;
-                    ui.dirty = 1;
-                }
-                if (down & HidNpadButton_A) do_save = 1;
-            }
+            ui_change(&info, &ui, step, move);
+            if (down & HidNpadButton_A) do_save = 1;
             if (down & HidNpadButton_X) full = 1;
             if (down & HidNpadButton_Y) ui.info_page = 1;
             if (down & HidNpadButton_Plus) { if (!ui.dirty) break; ui.ask_exit = 1; }
