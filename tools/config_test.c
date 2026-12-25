@@ -1,4 +1,5 @@
 /* Host test for src/config.c */
+#include "../src/ui.h"
 #include "../src/config.h"
 #include <assert.h>
 #include <string.h>
@@ -126,6 +127,33 @@ int main(void) {
     ref.extra[0][0] = 0;
     bsnx_render(&ref, fb2);
     assert(!memcmp(fb, fb2, sizeof fb));   /* themes, logos, serial and free lines do not change AMI */
+    /* 10. CPU speed/count: keys reach the AMI picture */
+    bsnx_render(&a, fb);
+    const char *t10 = "cpu_speed = 1.79GHz\ncpu_count = 3\n";
+    f = fmemopen((void *)t10, strlen(t10), "r");
+    p = bsnx_config_apply(f, &a, out, sizeof out, log, sizeof log); fclose(f);
+    assert(p == 0 && !strcmp(a.cpu_speed, "1.79GHz") && !strcmp(a.cpu_count, "3"));
+    bsnx_render(&a, fb2);
+    assert(memcmp(fb, fb2, sizeof fb));
+    /* 11. AMI menu: screens, items, layout switch, save/exit questions */
+    ui_state u = {0};
+    a.layout = BSNX_LAYOUT_AMI;
+    int hint = a.hold_enabled;
+    assert(!ui_ami_input(&a, &u, 0, 1, 1) && a.hold_enabled == !hint && u.dirty);
+    assert(!ui_ami_input(&a, &u, 1, 0, 1) && u.ami_tab == 1 && u.ami_item == 0 && u.ask_save);
+    u.ask_save = 0;
+    assert(!ui_ami_input(&a, &u, 0, 1, 1) && u.ask_exit);
+    u.ask_exit = 0; u.dirty = 0;
+    assert(ui_ami_input(&a, &u, 0, 0, 1) == 1);
+    assert(!ui_ami_input(&a, &u, -1, 0, 1) && a.layout == BSNX_LAYOUT_CLASSIC && u.row == UI_LAYOUT);
+    /* 12. the holiday module never replaces an AMI picture */
+    f = fopen("m.ini", "w"); assert(f); fputs("holidays = on\nlayout = ami\n", f); fclose(f);
+    hol_cfg hc; hol_load_config("m.ini", &hc, out, sizeof out);
+    assert(!hc.enabled);
+    f = fopen("m.ini", "w"); assert(f); fputs("holidays = on\nlayout = classic\n", f); fclose(f);
+    hol_load_config("m.ini", &hc, out, sizeof out);
+    assert(hc.enabled);
+    remove("m.ini");
     puts("config_test OK");
     return 0;
 }

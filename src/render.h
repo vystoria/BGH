@@ -38,6 +38,8 @@ typedef struct {
     char product[40];         /* "Nintendo Switch" / "... Lite" / "... OLED" -> "<product> (ver 8.0.1)" */
     char firmware[24];        /* "8.0.1"                                                 */
     char cpu[48];             /* "Nvidia Tegra X1 SoC"          -> "Main Processor : ..." */
+    char cpu_speed[16];       /* "1.02GHz", read from the system (AMI layout)           */
+    char cpu_count[8];        /* "4" CPU cores (AMI layout)                             */
     char memory_test[24];     /* "65920K OK"                                             */
     char emmc[16];            /* "32G" / "No"   -> "... 32G Internal Storage"           */
     char sd[16];              /* "128G" / "Unknown" / "No" -> "... 128G SD Card"        */

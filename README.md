@@ -36,6 +36,12 @@ Pick **Layout** in the app (or `layout` in `config.ini`):
 
 The AMI layout is a fixed screen: the classic themes (monitor styles, custom colors, holiday pictures, side logo), the serial number and `line1`–`line4` do not apply there, and holiday switching is off while it is selected. The console data, copyright lines, Hold hint and `board_line` / `bios_id` still work.
 
+With **AMI POST** selected the app menu also switches to an **Aptio Setup Utility** style: **Left/Right** select the screen (Main, Save & Exit), **Up/Down** the item, **A** changes it, **−** saves. Change **BIOS Layout** to return to the classic menu.
+
+![Aptio-style setup menu](docs/ami-setup.png)
+
+The `Speed` line shows the CPU clock read from the system when you save (so an overclock shows up). The core count is 4: the system only reports the 3 cores an app may use.
+
 ## What’s new in 1.3.0
 
 - Second layout: AMI POST-style screen (`Layout` in the app, `layout = ami`). It uses a fixed VGA palette and ignores the classic themes, holiday pictures, serial number and free lines.
@@ -118,6 +124,8 @@ line2 = Press _DEL_ to enter SETUP
 | `product` | auto | Console name |
 | `firmware` | auto | Firmware version |
 | `cpu` | auto | Processor line |
+| `cpu_speed` | auto | `Speed` line of the AMI layout. Default: current CPU clock read from the system |
+| `cpu_count` | `4` | CPU cores on the AMI layout |
 | `memory` | auto | Memory test line |
 | `emmc` | auto | Internal storage size |
 | `sd` | auto | SD card size |

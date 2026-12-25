@@ -34,6 +34,8 @@ void bsnx_info_defaults(bsnx_info *i) {
     sset(i->secondary_master, sizeof i->secondary_master, "None");
     sset(i->secondary_slave,  sizeof i->secondary_slave,  "None");
     sset(i->firmware,    sizeof i->firmware,    "8.0.1");
+    sset(i->cpu_speed,   sizeof i->cpu_speed,   "1.02GHz");
+    sset(i->cpu_count,   sizeof i->cpu_count,   "4");
     sset(i->memory_test, sizeof i->memory_test, "65920K OK");
     sset(i->emmc,        sizeof i->emmc,        "32G");
     sset(i->sd,          sizeof i->sd,          "128G");
@@ -338,7 +340,8 @@ static void render_ami(const bsnx_info *in, uint32_t *fb) {
 
     snprintf(line, sizeof line, "CPU : %s", in->cpu);
     draw_text(&ctx, fb, line, X, 264);
-    draw_text(&ctx, fb, " Speed : 1.02GHz Count : 4", X, 296);
+    snprintf(line, sizeof line, " Speed : %s Count : %s", in->cpu_speed, in->cpu_count);
+    draw_text(&ctx, fb, line, X, 296);
 
     if (in->hold_enabled) {
         snprintf(line, sizeof line, "Hold _%s_ %s to enter _%s_.", in->hold_key, in->hold_timing, in->bootloader);

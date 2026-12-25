@@ -113,7 +113,7 @@ void hol_load_config(const char *config_path, hol_cfg *c, char *out_path, size_t
     FILE *f = fopen(config_path, "r");
     if (!f) return;
     char line[256], *k, *v;
-    int r;
+    int r, ami = 0;
     while ((r = hol_read_line(f, line, sizeof line)) != 0) {
         if (r != 1 || hol_split_kv(line, &k, &v, 0) != 1) continue;
         if (!strcmp(k, "output")) {
@@ -121,10 +121,15 @@ void hol_load_config(const char *config_path, hol_cfg *c, char *out_path, size_t
         } else {
             char *hint = strstr(v, "  (");
             if (hint) { *hint = 0; v = trim(v); }
-            hol_set_key(c, k, v);
+            /* the AMI layout is one fixed picture: the module must never replace it */
+            if (!strcmp(k, "layout")) {
+                if (!strcmp(v, "ami")) ami = 1;
+                else if (!strcmp(v, "classic")) ami = 0;
+            } else hol_set_key(c, k, v);
         }
     }
     fclose(f);
+    if (ami) c->enabled = 0;
 }
 
 void hol_picture_path(char *out, size_t n, const char *dir, int season, int newyear_year) {
