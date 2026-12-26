@@ -93,6 +93,7 @@ static void probe_cpu(bsnx_info *info, char *report, size_t rsz) {
     if (hz >= 100000000u) {
         unsigned c = (hz + 5000000u) / 10000000u;   /* hundredths of GHz */
         snprintf(info->cpu_speed, sizeof info->cpu_speed, "%u.%02uGHz", c / 100u, c % 100u);
+        info->cpu_mhz = (hz + 500000u) / 1000000u;
         rep(report, rsz, "  CPU clock     : %s\n", info->cpu_speed);
     } else rep(report, rsz, "  CPU clock     : could not read (using %s)\n", info->cpu_speed);
 }
