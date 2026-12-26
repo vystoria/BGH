@@ -96,14 +96,38 @@ int bsnx_copy_file(const char *src, const char *dst) {
     return -1;
 }
 
+#define BAK_SLOTS 99
+
+/* path.bak, path.bak2, ... */
+static int bak_name(char *bak, size_t n, const char *path, int i) {
+    int w = (i == 1) ? snprintf(bak, n, "%s.bak", path) : snprintf(bak, n, "%s.bak%d", path, i);
+    return w < 0 || (size_t)w >= n ? -1 : 0;
+}
+
 int bsnx_keep_foreign(const char *path) {
     char bak[320];
     if (!path || !is_regular_file(path) || bsnx_is_own_bmp(path)) return 0;
-    for (int i = 1; i <= 99; i++) {
-        int w = (i == 1) ? snprintf(bak, sizeof bak, "%s.bak", path)
-                         : snprintf(bak, sizeof bak, "%s.bak%d", path, i);
-        if (w < 0 || (size_t)w >= sizeof bak) return -1;
+    int newest = 0;
+    for (int i = 1; i <= BAK_SLOTS; i++)
+        if (!bak_name(bak, sizeof bak, path, i) && bsnx_file_exists(bak)) newest = i;
+    /* after the newest one, so that the highest number is always the latest; gaps only when full */
+    for (int i = newest < BAK_SLOTS ? newest + 1 : 1; i <= BAK_SLOTS; i++) {
+        if (bak_name(bak, sizeof bak, path, i)) return -1;
         if (!bsnx_file_exists(bak)) return rename(path, bak) ? -1 : 0;
     }
     return -1;
+}
+
+int bsnx_restore_picture(const char *path) {
+    char bak[320];
+    if (!path) return -1;
+    int exists = bsnx_file_exists(path);
+    if (exists && !bsnx_is_own_bmp(path)) return BSNX_RESTORE_FOREIGN;
+    for (int i = BAK_SLOTS; i >= 1; i--) {
+        if (bak_name(bak, sizeof bak, path, i)) return -1;
+        if (is_regular_file(bak) && !bsnx_is_own_bmp(bak))
+            return bsnx_replace_file(bak, path) ? -1 : BSNX_RESTORE_OLD;
+    }
+    if (!exists) return BSNX_RESTORE_NOTHING;
+    return remove(path) ? -1 : BSNX_RESTORE_REMOVED;
 }

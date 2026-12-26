@@ -10,6 +10,11 @@ int  bsnx_same_file(const char *a, const char *b);
 int  bsnx_replace_file(const char *tmp, const char *dst);
 /* Copy to <dst>.tmp, then bsnx_replace_file(). Returns 0 on success. */
 int  bsnx_copy_file(const char *src, const char *dst);
+enum { BSNX_RESTORE_OLD, BSNX_RESTORE_REMOVED, BSNX_RESTORE_FOREIGN, BSNX_RESTORE_NOTHING };
+/* Undoes bsnx_keep_foreign(): puts the newest backup back in place of our picture, or just removes our
+ * picture if there is no backup. A picture that is not ours is never touched.
+ * Returns one of BSNX_RESTORE_*, or -1 on failure. */
+int  bsnx_restore_picture(const char *path);
 /* If path holds a regular file that is not ours, moves it to path.bak (then .bak2, .bak3 ...),
  * so that nobody's picture is ever thrown away. Returns 0 on success or if there was nothing to keep. */
 int  bsnx_keep_foreign(const char *path);

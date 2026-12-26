@@ -53,6 +53,8 @@ See [CHANGELOG.md](CHANGELOG.md).
 - Reads the model, firmware, memory, storage, SD card, Atmosphère version and emuMMC type.
 - Lets you change the logo, the texts and add your own lines.
 - Never throws away a boot logo you made or had before: it is kept as a backup.
+- Sets hekate’s boot delay right from the app.
+- Brings your old boot logo and delay back with one menu item.
 
 ## Install
 
@@ -61,9 +63,19 @@ You need a Switch that can already run hekate and homebrew.
 1. Download `BGH.nro` from the latest release.
 2. Copy it to `sd:/switch/BGH/`.
 3. Open it from hbmenu. **Up/Down** select a row, **Left/Right** change it, **A** saves, **X** opens the full-screen preview (**B** goes back), **Y** shows the console details, **+** exits. Run it from emuMMC if you want the emuMMC firmware version.
-4. In hekate, open **Options**, set **Auto Boot** to the entry you normally use, and set **Boot time delay** (for example, 3 seconds).
+4. In hekate, open **Options** and set **Auto Boot** to the entry you normally use.
+5. In BGH, choose **Boot delay** (3 seconds or more) and press **A**.
 
 Without the delay the logo only flashes.
+
+## Boot delay
+
+The **Boot delay** row is hekate’s **Boot time delay**, so you don’t have to open hekate’s options to change it. It works in both layouts.
+
+- Values: 3 to 6 seconds. At least 3, so you have time to see the logo and to press **VOL-** for the hekate menu.
+- `sd:/bootloader/hekate_ipl.ini` is changed only if you changed this row and pressed **A**. Only the `bootwait` lines are touched; the previous file is saved next to it as `hekate_ipl.ini.bgh.bak`.
+- If the Auto Boot entry has its own `bootwait`, hekate uses that one, so the app changes it too. Entries in `bootloader/ini/` are not edited.
+- Auto Boot itself is never changed. While it is off, the delay does nothing.
 
 ## Holidays
 
@@ -134,7 +146,15 @@ line2 = Press _DEL_ to enter SETUP
 
 ## Restore the old logo
 
-Turn holidays off first. In `sd:/bootloader/`, delete `bootlogo.bmp` and rename `bootlogo.bmp.bak` to `bootlogo.bmp`. Later pictures of your own are kept as `.bak2`, `.bak3` and so on. A backup exists only if you had a logo before.
+Choose **Restore Old Logo** in the menu, press **A** and confirm with **A**. The app:
+
+- removes its holiday module and turns **Switch by date** off;
+- puts back the newest boot logo that BGH had replaced. If there was none, it removes its own picture;
+- writes back the boot delay you had before BGH changed it.
+
+A logo or a delay that you changed yourself afterwards is left alone. Your settings stay in `config.ini`, so you can come back any time.
+
+By hand, with the SD card in a PC: delete `sd:/atmosphere/contents/4200000000B007AE/`, then in `sd:/bootloader/` delete `bootlogo.bmp` and rename the `bootlogo.bmp.bak` with the highest number to `bootlogo.bmp`.
 
 ## FAQ
 

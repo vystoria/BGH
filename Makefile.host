@@ -1,15 +1,16 @@
 # Host build of the renderer + tests (PC only). The Switch build uses the main Makefile (devkitPro).
 CORE = src/render.c src/holiday.c src/files.c
+MENU = src/config.c src/ui.c src/hekate.c
 HDRS = src/render.h src/holiday.h src/files.h src/holiday_art.h src/font437.h src/sprites.h src/ami_logo.h
 HOST_CFLAGS = -O2 -Wall -Wextra
 
 bsnx_cli: test/cli.c $(CORE) $(HDRS)
 	$(CC) $(HOST_CFLAGS) -o $@ test/cli.c $(CORE)
-config_test: test/config_test.c src/config.c src/config.h src/ui.c src/ui.h $(CORE) $(HDRS)
-	$(CC) $(HOST_CFLAGS) -o $@ test/config_test.c src/config.c src/ui.c $(CORE)
+config_test: test/config_test.c $(MENU) src/config.h src/ui.h src/hekate.h $(CORE) $(HDRS)
+	$(CC) $(HOST_CFLAGS) -o $@ test/config_test.c $(MENU) $(CORE)
 holiday_test: test/holiday_test.c src/config.c src/config.h $(CORE) $(HDRS)
 	$(CC) $(HOST_CFLAGS) -o $@ test/holiday_test.c src/config.c $(CORE)
-ui_check: src/ui.c src/ui.h $(HDRS)
+ui_check: src/ui.c src/ui.h src/hekate.h $(HDRS)
 	$(CC) $(HOST_CFLAGS) -fsyntax-only src/ui.c
 test: bsnx_cli config_test holiday_test ui_check
 	./config_test
@@ -17,7 +18,7 @@ test: bsnx_cli config_test holiday_test ui_check
 	python3 test/holiday_compare.py
 	python3 test/compare.py
 san: test/config_test.c test/holiday_test.c src/config.c $(CORE) $(HDRS)
-	$(CC) -O1 -g -Wall -Wextra -fsanitize=address,undefined -o config_test_san test/config_test.c src/config.c src/ui.c $(CORE)
+	$(CC) -O1 -g -Wall -Wextra -fsanitize=address,undefined -o config_test_san test/config_test.c $(MENU) $(CORE)
 	$(CC) -O1 -g -Wall -Wextra -fsanitize=address,undefined -o holiday_test_san test/holiday_test.c src/config.c $(CORE)
 	./config_test_san
 	./holiday_test_san
