@@ -37,8 +37,10 @@ typedef struct {
     char copyright_year[8];   /* "2018"                                                  */
     char product[40];         /* "Nintendo Switch" / "... Lite" / "... OLED" -> "<product> (ver 8.0.1)" */
     char firmware[24];        /* "8.0.1"                                                 */
-    char cpu[48];             /* "Nvidia Tegra X1 SoC"          -> "Main Processor : ..." */
+    char cpu[48];             /* "Nvidia Tegra X1 SoC"          -> "... CPU at 1020MHz"   */
     char cpu_speed[16];       /* "1.02GHz", read from the system (AMI layout)           */
+    unsigned cpu_mhz;         /* the same clock in MHz (classic layout)                   */
+    int  web_text;            /* tools/cli only: the bootscreennx lines, for compare.py   */
     char cpu_count[8];        /* "4" CPU cores (AMI layout)                             */
     char memory_test[24];     /* "65920K OK"                                             */
     int  memory_set;          /* config.ini gave memory_test: every layout shows it as is */

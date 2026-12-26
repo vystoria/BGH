@@ -35,6 +35,7 @@ void bsnx_info_defaults(bsnx_info *i) {
     sset(i->secondary_slave,  sizeof i->secondary_slave,  "None");
     sset(i->firmware,    sizeof i->firmware,    "8.0.1");
     sset(i->cpu_speed,   sizeof i->cpu_speed,   "1.02GHz");
+    i->cpu_mhz = 1020;
     sset(i->cpu_count,   sizeof i->cpu_count,   "4");
     sset(i->memory_test, sizeof i->memory_test, "65920K OK");
     sset(i->emmc,        sizeof i->emmc,        "32G");
@@ -378,6 +379,54 @@ static void render_ami(const bsnx_info *in, uint32_t *fb) {
 }
 
 /* ---------- the screen ---------- */
+/* The POST text of an Award Modular BIOS 4.51PG. */
+static void render_award_lines(const render_ctx *ctx, const bsnx_info *in, uint32_t *fb) {
+    char line[200], cpu[48];
+    /* cut_x is set for the holiday pictures: they take the logo's place, and the garland needs the room */
+    draw_text(ctx, fb, ctx->cut_x ? "Award Modular BIOS v4.51PG" : "Award Modular BIOS v4.51PG, An Energy Star Ally", 64, 16);
+    draw_text(ctx, fb, "Copyright (C) 1984-98, Award Software, Inc.", 64, 48);
+    if (in->board_line[0]) draw_text(ctx, fb, in->board_line, 32, 96);
+    snprintf(line, sizeof line, "%s (ver %s)", in->product, in->firmware);
+    draw_text(ctx, fb, line, 32, 128);
+
+    /* "PENTIUM-S CPU at 133MHz"; a cpu text from config.ini that has its own " at " stays as is */
+    snprintf(cpu, sizeof cpu, "%s", in->cpu);
+    size_t n = strlen(cpu);
+    if (n > 4 && !strcmp(cpu + n - 4, " SoC")) cpu[n - 4] = 0;
+    if (strstr(in->cpu, " at ")) snprintf(line, sizeof line, "%s", in->cpu);
+    else snprintf(line, sizeof line, "%s CPU at %uMHz", cpu, in->cpu_mhz);
+    draw_text(ctx, fb, line, 32, 192);
+    draw_textf(ctx, fb, 32, 224, "Memory Test :  ", in->memory_test, "");
+
+    draw_text(ctx, fb, "Award Plug and Play BIOS Extension v1.0A", 32, 288);
+    snprintf(line, sizeof line, "%s%s%s Copyright (C) %s, %s", in->cfw_name, in->cfw_version[0] ? " " : "",
+             in->cfw_version, in->copyright_year, in->copyright_holder);
+    draw_text(ctx, fb, line, 32, 320);
+    draw_textf(ctx, fb, 64, 352, "Detecting IDE Primary Master      ... ", in->emmc, " Internal Storage");
+    draw_textf(ctx, fb, 64, 384, "Detecting IDE Primary Slave       ... ", in->sd,   " SD Card");
+    draw_textf(ctx, fb, 64, 416, "Detecting IDE Secondary Master    ... ", in->secondary_master, "");
+    draw_textf(ctx, fb, 64, 448, "Detecting IDE Secondary Slave     ... ", in->secondary_slave, "");
+}
+
+/* The lines of the bootscreennx web page, so test/compare.py can still check the renderer against it. */
+static void render_web_lines(const render_ctx *ctx, const bsnx_info *in, uint32_t *fb) {
+    char line[200];
+    snprintf(line, sizeof line, "%s%s%s", in->cfw_name, in->cfw_version[0] ? " " : "", in->cfw_version);
+    draw_text(ctx, fb, line, 64, 16);
+    snprintf(line, sizeof line, "Copyright (C) %s, %s", in->copyright_year, in->copyright_holder);
+    draw_text(ctx, fb, line, 64, 48);
+    if (in->board_line[0]) draw_text(ctx, fb, in->board_line, 32, 96);
+    snprintf(line, sizeof line, "%s (ver %s)", in->product, in->firmware);
+    draw_text(ctx, fb, line, 32, 160);
+    draw_textf(ctx, fb, 32, 224, "Main Processor    :   ", in->cpu, "");
+    draw_textf(ctx, fb, 32, 256, "Memory Test       :   ", in->memory_test, "");
+    draw_text(ctx, fb, "Plug and Play BIOS Extension, v1.0A", 32, 320);
+    draw_textf(ctx, fb, 64, 352, "Detecting Primary Master      ... ", in->emmc, " Internal Storage");
+    draw_textf(ctx, fb, 64, 384, "Detecting Primary Slave       ... ", in->sd,   " SD Card");
+    draw_textf(ctx, fb, 64, 416, "Detecting Secondary Master    ... ", in->secondary_master, "");
+    draw_textf(ctx, fb, 64, 448, "Detecting Secondary Slave     ... ", in->secondary_slave, "");
+}
+
 void bsnx_render(const bsnx_info *in, uint32_t *fb) {
     char line[200];
     int holiday = in->monitor == BSNX_MONITOR_HALLOWEEN || in->monitor == BSNX_MONITOR_NEWYEAR;
@@ -405,23 +454,8 @@ void bsnx_render(const bsnx_info *in, uint32_t *fb) {
         default: break;
     }
 
-    if (in->cfw_version[0]) snprintf(line, sizeof line, "%s %s", in->cfw_name, in->cfw_version);
-    else                    snprintf(line, sizeof line, "%s", in->cfw_name);
-    draw_text(&ctx, fb, line, 64, 16);
-    snprintf(line, sizeof line, "Copyright (C) %s, %s", in->copyright_year, in->copyright_holder);
-    draw_text(&ctx, fb, line, 64, 48);
-    if (in->board_line[0]) draw_text(&ctx, fb, in->board_line, 32, 96);
-
-    snprintf(line, sizeof line, "%s (ver %s)", in->product, in->firmware);
-    draw_text (&ctx, fb, line, 32, 160);
-    draw_textf(&ctx, fb, 32, 224, "Main Processor    :   ", in->cpu, "");
-    draw_textf(&ctx, fb, 32, 256, "Memory Test       :   ", in->memory_test, "");
-
-    draw_text (&ctx, fb, "Plug and Play BIOS Extension, v1.0A", 32, 320);
-    draw_textf(&ctx, fb, 64, 352, "Detecting Primary Master      ... ", in->emmc, " Internal Storage");
-    draw_textf(&ctx, fb, 64, 384, "Detecting Primary Slave       ... ", in->sd,   " SD Card");
-    draw_textf(&ctx, fb, 64, 416, "Detecting Secondary Master    ... ", in->secondary_master, "");
-    draw_textf(&ctx, fb, 64, 448, "Detecting Secondary Slave     ... ", in->secondary_slave, "");
+    if (in->web_text) render_web_lines(&ctx, in, fb);
+    else              render_award_lines(&ctx, in, fb);
 
     {   /* optional extra lines: serial number, then the free lines from config */
         int y = 512;

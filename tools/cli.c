@@ -28,6 +28,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(k, "emmc"))       S(emmc);
         else if (!strcmp(k, "sd"))         S(sd);
         else if (!strcmp(k, "logo"))       { int l = bsnx_logo_from_name(v); if (l < 0) return 3; in.side_logo = l; }
+        else if (!strcmp(k, "web"))        in.web_text = atoi(v);
         else if (!strcmp(k, "ami_energystar")) in.ami_energystar = atoi(v);
         else if (!strcmp(k, "hold"))       in.hold_enabled = atoi(v);
         else if (!strcmp(k, "hold_key"))   S(hold_key);

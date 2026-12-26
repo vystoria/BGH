@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for name, args in CASES.items():
         rgba_path = os.path.join(tmp, f'{name}.rgba')
         bmp_path = os.path.join(tmp, f'{name}.bmp')
-        subprocess.run([CLI, 'color=808080', 'vga_logo=0', 'year=2019', *args, '--rgba', rgba_path, '--bmp', bmp_path], check=True)
+        subprocess.run([CLI, 'web=1', 'color=808080', 'vga_logo=0', 'year=2019', *args, '--rgba', rgba_path, '--bmp', bmp_path], check=True)
         mine = np.fromfile(rgba_path, np.uint8).reshape(720, 1280, 4)
         ref  = np.array(Image.open(os.path.join(REF, f'{name}.png')).convert('RGBA'))
         diff = (mine != ref).any(axis=2)

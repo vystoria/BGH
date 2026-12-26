@@ -18,7 +18,7 @@ const char BSNX_DEFAULT_CONFIG[] =
 "# version =               (Atmosphere version is shown after the name; set a text here to change it, leave empty to hide)\n"
 "# product = Nintendo Switch   (default: Nintendo Switch / Lite / OLED, from the console)\n"
 "# cpu = Nvidia Tegra X1+ SoC  (default: from the console model)\n"
-"# cpu_speed = 1.02GHz     (ami only; default: current CPU clock from the system)\n"
+"# cpu_speed = 1.02GHz     (default: current CPU clock from the system)\n"
 "# cpu_count = 4           (ami only)\n"
 "# ami_energystar = 1      (ami only: Energy Star logo in the top right corner)\n"
 "# logo = energystar       (classic only: none | energystar | energystar_atmosphere | atmosphere)\n"
@@ -125,7 +125,12 @@ int bsnx_config_apply(FILE *f, bsnx_info *in, char *out_path, size_t out_sz, cha
         else if (IS("version"))     SET(cfw_version);
         else if (IS("product"))     SET(product);
         else if (IS("cpu"))         SET(cpu);
-        else if (IS("cpu_speed"))   SET(cpu_speed);
+        else if (IS("cpu_speed"))   {
+            SET(cpu_speed);
+            char *unit;                                    /* "1.02GHz" or "133MHz" */
+            double x = strtod(v, &unit);
+            if (x > 0 && x < 100000) in->cpu_mhz = (unsigned)(*unit == 'G' ? x * 1000 + 0.5 : x + 0.5);
+        }
         else if (IS("cpu_count"))   SET(cpu_count);
         else if (IS("secondary_master")) SET(secondary_master);
         else if (IS("secondary_slave"))  SET(secondary_slave);

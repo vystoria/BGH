@@ -193,6 +193,16 @@ int main(void) {
     hol_load_config("m.ini", &hc, out, sizeof out);
     assert(hc.enabled);
     remove("m.ini");
+    /* cpu_speed also drives the classic "CPU at ...MHz" line */
+    bsnx_info_defaults(&a); assert(a.cpu_mhz == 1020);
+    const char *tm = "cpu_speed = 1.79GHz\n";
+    f = fmemopen((void *)tm, strlen(tm), "r");
+    p = bsnx_config_apply(f, &a, out, sizeof out, log, sizeof log); fclose(f);
+    assert(p == 0 && a.cpu_mhz == 1790);
+    tm = "cpu_speed = 133MHz\n";
+    f = fmemopen((void *)tm, strlen(tm), "r");
+    p = bsnx_config_apply(f, &a, out, sizeof out, log, sizeof log); fclose(f);
+    assert(p == 0 && a.cpu_mhz == 133);
     puts("config_test OK");
     return 0;
 }

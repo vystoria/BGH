@@ -92,8 +92,8 @@ static int next_change(const hol_cfg *c, int y, int *m, int *d) {
 }
 
 static void bars(uint32_t *fb, const char *hints) {
-    char title[64];
-    snprintf(title, sizeof title, "BGH SETUP UTILITY  v%s", BSNX_VERSION);
+    char title[80];
+    snprintf(title, sizeof title, "CMOS Setup Utility - Copyright (C) 1984-1998 Award Software");
     int tx = (BSNX_W - (int)strlen(title) * 16) / 2;
     rect(fb, 0, 0, BSNX_W, 32, GRAY);
     text(fb, tx < 0 ? 0 : tx, 0, title, BLUE, 80);
@@ -266,13 +266,18 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
         log_text(s, fb, 64, WHITE_, YELLOW);
         return;
     }
-    bars(fb, s->ask_exit ? "Discard changes?   A Yes   B No"
-                         : "UP/DOWN Select  LEFT/RIGHT Change  A Save  X Preview  Y Info  + Exit");
+    /* CP437: 0x18 0x19 = up/down arrows, 0x1B 0x1A = left/right */
+    bars(fb, "\x18\x19:Select Item  \x1B\x1A:Change Value  A:Save Setup  X:Preview  Y:Log  +:Quit");
     frame(fb, 8, 48, 610, 576); frame(fb, 632, 48, 642, 386); frame(fb, 632, 464, 642, 160);
 
     static const int ROW_Y[UI_ROWS] = { 96, 176, 208, 0, 240, 320, 352, 384, 544 };
     static const char *LABEL[UI_ROWS] = { "Layout", "Everyday style", "Boot hint", "", "Serial number",
-                                          "Switch by date", "Halloween", "New Year", "> SAVE AND APPLY" };
+                                          "Switch by date", "Halloween", "New Year", "> SAVE SETUP" };
+    static const char *HELP[UI_ROWS] = {
+        "Classic (Award) or AMI boot picture and menu style", "Color theme of the everyday boot picture",
+        "Show the \"Hold ... to enter\" line on the boot picture", "",
+        "Print the console serial number on the boot picture", "Change the boot picture by date (Halloween, New Year)",
+        "Dates are set in config.ini", "Dates are set in config.ini", "Write config.ini and the boot picture" };
     const hol_cfg *h = &info->holidays;
     char buf[64], name[24];
     text(fb, 48, 64, "LAYOUT", GRAY, 30);
@@ -286,9 +291,9 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
         if (r == UI_SAVE) continue;
         if (r == UI_LAYOUT)        snprintf(buf, sizeof buf, "< CLASSIC >");
         else if (r == UI_STYLE)    snprintf(buf, sizeof buf, "< %s >", season_name(HOL_NONE, info, name, sizeof name));
-        else if (r == UI_HINT)     snprintf(buf, sizeof buf, "< %s >", info->hold_enabled ? "ON" : "OFF");
-        else if (r == UI_SERIAL)   snprintf(buf, sizeof buf, "< %s >", info->show_serial ? "ON" : "OFF");
-        else if (r == UI_HOLIDAYS) snprintf(buf, sizeof buf, "< %s >", h->enabled ? "ON" : "OFF");
+        else if (r == UI_HINT)     snprintf(buf, sizeof buf, "< %s >", info->hold_enabled ? "Enabled" : "Disabled");
+        else if (r == UI_SERIAL)   snprintf(buf, sizeof buf, "< %s >", info->show_serial ? "Enabled" : "Disabled");
+        else if (r == UI_HOLIDAYS) snprintf(buf, sizeof buf, "< %s >", h->enabled ? "Enabled" : "Disabled");
         else {
             int a = r == UI_HALLOWEEN ? h->hw_from : h->ny_from, b = r == UI_HALLOWEEN ? h->hw_to : h->ny_to;
             snprintf(buf, sizeof buf, "%02d/%02d - %02d/%02d", a / 100, a % 100, b / 100, b % 100);
@@ -321,4 +326,14 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
     text(fb, 672, 544, buf, WHITE_, 36);
     if (s->dirty) text(fb, 672, 584, "* changes are not saved", YELLOW, 36);
     else if (s->status) text(fb, 672, 584, s->status, YELLOW, 36);
+
+    snprintf(buf, sizeof buf, "BGH v%s", BSNX_VERSION);
+    text(fb, 48, 584, buf, GRAY, 30);
+    centered(fb, 636, HELP[s->row], WHITE_);      /* item help at the bottom, as Award does */
+    if (s->ask_exit) {
+        rect(fb, 384, 288, 512, 128, RED);
+        frame(fb, 392, 296, 496, 112);
+        centered(fb, 320, "Quit Without Saving (Y/N)?", WHITE_);
+        centered(fb, 368, "A: Yes    B: No", YELLOW);
+    }
 }

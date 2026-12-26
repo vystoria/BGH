@@ -13,36 +13,39 @@ Turn your Nintendo Switch boot logo into an old-school BIOS screen with your con
 
 ## [⬇ Download the latest release](https://github.com/vystoria/BGH/releases/latest)
 
-## Holiday screens
+## Two layouts
+
+Switch with the **Layout** row in the app. Both menus have the same controls: **Up/Down** select a row, **Left/Right** change it, **A** saves.
+
+| | Boot picture | App menu |
+|---|---|---|
+| **Classic** (Award, default) | ![Award BIOS screen](docs/classic.png) | ![CMOS Setup Utility menu](docs/classic-setup.png) |
+| **AMI POST** | ![AMI POST screen](docs/ami.png) | ![BIOS SETUP UTILITY menu](docs/ami-setup.png) |
+
+## Classic themes and holidays
+
+![All Classic screen styles](docs/screens.png)
+
+Halloween and New Year switch on by date. The big year updates itself: in December it is the coming year, in January the current one.
 
 | Halloween | New Year |
 |---|---|
-| ![Halloween boot screen](docs/halloween.png) | ![New Year boot screen](docs/newyear.png) |
+| ![Halloween screen](docs/halloween.png) | ![New Year screen](docs/newyear.png) |
 
-The big year changes by itself: in December it shows the coming year, in January the current one.
-
-## Screen styles
-
-![All eight screen styles](docs/screens.png)
-
-## Layouts
-
-Pick **Layout** in the app (or `layout` in `config.ini`):
-
-- **Classic** (default) — the Award-style BIOS screen with the Energy Star logo and the eight VGA / holiday themes above.
-- **AMI POST** — an AMI POST-style screen with the AMI logo, in any of the six color themes:
-
-![AMI POST-style boot screen](docs/ami.png)
-
-The AMI layout takes the color theme (`vga`, `vga_mono`, `green`, `amber`, `inverse`, `blue`; **Color Theme** in the menu). Holiday pictures, the side logo, the serial number and `line1`–`line4` do not apply there, and holiday switching is off while it is selected. The console data, copyright lines, Hold hint and `board_line` / `bios_id` still work.
+## AMI POST themes
 
 ![AMI POST color themes](docs/ami-themes.png)
 
-With **AMI POST** selected the app menu switches to an AMIBIOS **BIOS SETUP UTILITY** style with a preview in the corner. The controls are the same as in the classic menu: **Up/Down** select a row, **Left/Right** change it, **A** saves.
+Holiday pictures, the side logo, the serial number and `line1`–`line4` do not apply to AMI. The Energy Star logo is turned on with the **Energy Star** row.
 
-![AMI-style setup menu](docs/ami-setup.png)
+On both layouts the CPU clock is read from the system when you save (so an overclock shows up). The core count is 4: the system only reports the 3 cores an app may use.
 
-The `Speed` line shows the CPU clock read from the system when you save (so an overclock shows up). The core count is 4: the system only reports the 3 cores an app may use.
+## What’s new in 1.5.0
+
+- The Classic layout and its menu are closer to a real Award BIOS.
+
+<details>
+<summary>Earlier versions</summary>
 
 ## What’s new in 1.4.1
 
@@ -77,6 +80,8 @@ The `Speed` line shows the CPU clock read from the system when you save (so an o
 - Fixed: a boot logo you replaced by hand is no longer overwritten without a backup.
 - Fixed: the app no longer saves its own picture as the backup of your logo.
 - Fixed: very long lines and a BOM in `config.ini`.
+
+</details>
 
 ## Features
 
@@ -113,7 +118,7 @@ On every boot the module checks the console date and puts the matching picture i
 - The holiday art takes the place of the side logo, and long `line1`…`line4` are cut at about 38 characters.
 - What the module did last is written to `sd:/config/BGH/module.log`.
 
-To turn it off, set **Switch by date** to OFF and press **A**. To remove the module completely, delete `sd:/atmosphere/contents/4200000000B007AE/`. If the console has trouble booting after installing it, delete that folder with the SD card in a PC.
+To turn it off, set **Switch by date** to Disabled and press **A**. To remove the module completely, delete `sd:/atmosphere/contents/4200000000B007AE/`. If the console has trouble booting after installing it, delete that folder with the SD card in a PC.
 
 ## Settings
 
@@ -141,7 +146,7 @@ line2 = Press _DEL_ to enter SETUP
 | `product` | auto | Console name |
 | `firmware` | auto | Firmware version |
 | `cpu` | auto | Processor line |
-| `cpu_speed` | auto | `Speed` line of the AMI layout. Default: current CPU clock read from the system |
+| `cpu_speed` | auto | CPU clock on both layouts. Default: current clock read from the system |
 | `cpu_count` | `4` | CPU cores on the AMI layout |
 | `ami_energystar` | `0` | AMI layout only: Energy Star logo in the top right corner (`1` or `0`, **Energy Star** in the menu) |
 | `memory` | auto | Memory test line. The AMI layout shows the detected value in MB |
