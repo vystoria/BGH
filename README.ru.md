@@ -1,4 +1,4 @@
-<img src="icon.jpg" width="96" alt="">
+<img src="docs/banner.png" width="100%" alt="BGH: заставка в стиле BIOS для Nintendo Switch">
 
 # BGH
 
