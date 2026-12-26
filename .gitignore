@@ -11,4 +11,5 @@ sysmodule/build/
 *.nso
 *.npdm
 holiday_test
+*_san
 __pycache__/

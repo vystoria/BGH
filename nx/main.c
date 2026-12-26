@@ -329,7 +329,7 @@ static int module_copy(void) {
 
     if (updated || !bsnx_file_exists(MODULE_DIR "/toolbox.json")) {
         FILE *f = fopen(MODULE_DIR "/toolbox.json", "w");       /* name shown by module managers */
-        if (f) { fputs("{ \"name\": \"Bootscreen holidays\", \"tid\": \"" MODULE_ID "\", \"requires_reboot\": true }\n", f); fclose(f); }
+        if (f) { fputs("{ \"name\": \"BGH holidays\", \"tid\": \"" MODULE_ID "\", \"requires_reboot\": true }\n", f); fclose(f); }
     }
     return 0;
 }
@@ -353,7 +353,6 @@ static int apply(const bsnx_info *base, const char *out, char *msg, size_t msz) 
     int year = 0, month = 0, day = 0, dated = today(&year, &month, &day);
     bsnx_info pic = *base;
     int classic = pic.layout == BSNX_LAYOUT_CLASSIC;
-    if (pic.monitor >= BSNX_MONITOR_HALLOWEEN) pic.monitor = BSNX_MONITOR_VGA;  /* normal picture must not be holiday */
     if (dated) pic.newyear_year = hol_newyear_year(year, month);
 
     if (!classic || !base->holidays.enabled) {
@@ -365,6 +364,7 @@ static int apply(const bsnx_info *base, const char *out, char *msg, size_t msz) 
     }
 
     char path[300], active[300];
+    if (pic.monitor >= BSNX_MONITOR_HALLOWEEN) pic.monitor = BSNX_MONITOR_VGA;  /* switching by date: the everyday picture is not a holiday one */
     bsnx_info p = pic;
     hol_picture_path(path, sizeof path, BSNX_AUTO_DIR, HOL_NONE, 0);
     if (write_picture(&p, path, 0, msg, msz)) return -1;
@@ -481,9 +481,8 @@ int main(int argc, char **argv) {
     else if (!status[0]) snprintf(status, sizeof status, "could not read config.ini");
     if (problems) snprintf(status, sizeof status, "config.ini has problems, press Y");
     bsnx_compose_lines(&info);
-    /* bring the module up to date after an app update; in the AMI layout only if it is already there */
-    if (info.holidays.enabled && info.layout == BSNX_LAYOUT_CLASSIC) module_install();
-    else if (bsnx_file_exists(MODULE_EXEFS)) module_copy();
+    /* bring an installed module up to date after an app update; installing and enabling it is Save's job */
+    if (bsnx_file_exists(MODULE_EXEFS)) module_copy();
 
     Framebuffer fb;
     if (R_FAILED(framebufferCreate(&fb, nwindowGetDefault(), BSNX_W, BSNX_H, PIXEL_FORMAT_RGBA_8888, 2))) return 1;

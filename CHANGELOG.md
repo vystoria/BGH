@@ -1,0 +1,61 @@
+# Changelog
+
+[Русский](CHANGELOG.ru.md)
+
+## 1.5.3
+
+- Fixed: `monitor = halloween` / `newyear` in `config.ini` saved a plain VGA picture.
+- Fixed: just opening the app no longer installs or re-enables the holiday module.
+- New Year screen: nothing overlaps the text any more.
+- Tests moved to `test/`, version history moved to this file, third-party notices are now in English too.
+
+## 1.5.2
+
+- Better quality app icon.
+
+## 1.5.1
+
+- The new BGH logo is the app icon.
+
+## 1.5.0
+
+- The Classic layout and its menu are closer to a real Award BIOS.
+
+## 1.4.1
+
+- The AMI layout is closer to a real AMIBIOS: the `AMIBIOS(C)` banner, memory in MB and the `BIOS SETUP UTILITY` menu.
+- Fixed outdated comments in the default `config.ini`.
+
+## 1.4.0
+
+- Optional Energy Star logo on the AMI POST screen (**Energy Star** in the menu).
+- Code cleanup.
+
+## 1.3.1
+
+- The AMI menu now works like the classic one (**Left/Right** change, **A** saves) and has a preview.
+
+## 1.3.0
+
+- Second layout: AMI POST-style screen (`Layout` in the app, `layout = ami`) with the six color themes.
+- The `custom` theme is now called `blue` and is light cyan on blue by default. Old configs keep working.
+
+## 1.2.1
+
+- The app screen refreshes after HOME and sleep.
+- Safer saving of settings and file handling, faster rendering.
+
+## 1.2.0
+
+- The project is now called **BGH**. Settings move to `sd:/config/BGH/` by themselves; you can delete the old `sd:/switch/bootscreen-vga-hekate/` folder.
+- A new BIOS Setup style interface with a preview.
+
+## 1.1.0
+
+- Halloween and New Year screens with automatic switching by date.
+- New styles: monochrome VGA, green, amber, inverse, custom colors.
+- Full-screen preview, and the chosen style is remembered.
+- The app has its own icon.
+- Fixed: a boot logo you replaced by hand is no longer overwritten without a backup.
+- Fixed: the app no longer saves its own picture as the backup of your logo.
+- Fixed: very long lines and a BOM in `config.ini`.
