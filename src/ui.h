@@ -1,19 +1,22 @@
 /* BIOS-style setup screen. Pure C, so it can be drawn and checked on a PC. */
 #pragma once
 #include "render.h"
+#include "hekate.h"
 
 #ifndef BSNX_VERSION            /* set from APP_VERSION in the Makefile */
-#define BSNX_VERSION "1.5.3"
+#define BSNX_VERSION "1.6.0"
 #endif
 
-enum { UI_LAYOUT, UI_STYLE, UI_HINT, UI_ESTAR /* AMI only */, UI_SERIAL, UI_HOLIDAYS, UI_HALLOWEEN, UI_NEWYEAR, UI_SAVE, UI_ROWS };
+enum { UI_LAYOUT, UI_STYLE, UI_HINT, UI_ESTAR /* AMI only */, UI_SERIAL, UI_HOLIDAYS, UI_HALLOWEEN, UI_NEWYEAR, UI_DELAY, UI_SAVE, UI_RESTORE, UI_ROWS };
 
 typedef struct {
-    int row, dirty, ask_exit, info_page;
+    int row, dirty, ask_exit, ask_restore, info_page;
     int year, month, day;       /* year 0 = clock not set */
     const char *module;         /* module state text */
     const char *status;         /* result of the last action */
     const char *report, *log;   /* info page: detected values, config.ini problems */
+    bsnx_hekate hk;             /* hekate_ipl.ini as it is on the SD card */
+    int delay;                  /* chosen boot delay; written on save only if it differs from hk.delay */
 } ui_state;
 
 /* D-pad input, the same in both menus: move = up/down (row), step = left/right (value). */

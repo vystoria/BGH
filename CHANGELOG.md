@@ -2,6 +2,11 @@
 
 [Русский](CHANGELOG.ru.md)
 
+## 1.6.0
+
+- New **Boot delay** row in both layouts: set hekate’s boot time delay (3–6 seconds) from the app. `hekate_ipl.ini` is changed only when you change it, and a backup is kept.
+- New **Restore Old Logo** item: removes the BGH picture and holiday module and brings back your previous boot logo and delay.
+
 ## 1.5.3
 
 - Fixed: `monitor = halloween` / `newyear` in `config.ini` saved a plain VGA picture.

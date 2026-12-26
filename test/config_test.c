@@ -1,9 +1,143 @@
 /* Host test for src/config.c */
 #include "../src/ui.h"
 #include "../src/config.h"
+#include "../src/files.h"
 #include <assert.h>
 #include <string.h>
 #include <stdlib.h>
+static void put(const char *p, const char *s) {
+    FILE *f = fopen(p, "wb"); assert(f); fputs(s, f); assert(!fclose(f));
+}
+static const char *get(const char *p) {
+    static char b[4096];
+    FILE *f = fopen(p, "rb"); assert(f);
+    b[fread(b, 1, sizeof b - 1, f)] = 0; fclose(f);
+    return b;
+}
+/* writes 'in', sets the delay, expects exactly 'want' and the untouched original in the backup */
+static void set_check(const char *in, int sec, const char *want) {
+    put("h.ini", in);
+    assert(!bsnx_hekate_set_delay("h.ini", "h.memo", sec));
+    assert(!strcmp(get("h.ini"), want));
+    assert(!strcmp(get("h.ini.bgh.bak"), in));
+    bsnx_hekate h; bsnx_hekate_read("h.ini", &h);
+    assert(h.state == BSNX_HK_OK && h.delay == sec);
+    remove("h.ini"); remove("h.ini.bgh.bak"); remove("h.memo");
+}
+static void hekate_tests(void) {
+    bsnx_hekate h;
+    /* replace, keep everything else */
+    set_check("[config]\nautoboot=1\nbootwait=0\nbacklight=100\n\n[CFW]\nfss0=a\n", 3,
+              "[config]\nautoboot=1\nbootwait=3\nbacklight=100\n\n[CFW]\nfss0=a\n");
+    set_check("[config]\r\nbootwait=12\r\nautoboot=0\r\n", 5, "[config]\r\nbootwait=5\r\nautoboot=0\r\n");
+    set_check("[config]\nbootwait=1", 6, "[config]\nbootwait=6");
+    set_check("[config]\nbootwait=4\nbootwait=1\n", 6, "[config]\nbootwait=6\nbootwait=6\n");
+    /* missing key: inserted right after the header */
+    set_check("[config]\nautoboot=1\n", 5, "[config]\nbootwait=5\nautoboot=1\n");
+    set_check("[config]\r\nautoboot=1\r\n", 5, "[config]\r\nbootwait=5\r\nautoboot=1\r\n");
+    set_check("[config]", 4, "[config]\nbootwait=4\n");
+    /* hekate stops reading a section at an empty line or comment: what follows does not count */
+    set_check("[config]\nautoboot=1\n\nbootwait=1\n", 5, "[config]\nbootwait=5\nautoboot=1\n\nbootwait=1\n");
+    set_check("[config]\n#note\nbootwait=1\n", 5, "[config]\nbootwait=5\n#note\nbootwait=1\n");
+    /* the auto boot entry's own bootwait wins in hekate, so it is changed too; others are not */
+    set_check("[config]\nautoboot=2\nbootwait=3\n\n[A]\nbootwait=1\n\n{-}\n[B]\nbootwait=0\n", 5,
+              "[config]\nautoboot=2\nbootwait=5\n\n[A]\nbootwait=1\n\n{-}\n[B]\nbootwait=5\n");
+    set_check("[config]\nautoboot=1\nautoboot_list=1\nbootwait=3\n[A]\nbootwait=1\n", 4,
+              "[config]\nautoboot=1\nautoboot_list=1\nbootwait=4\n[A]\nbootwait=1\n");
+
+    set_check("[config]\nbootwait=4\nbootwait\n", 5, "[config]\nbootwait=5\nbootwait=5\n");
+
+    /* what hekate would really do */
+    static const struct { const char *ini; int delay, autoboot; } R[] = {
+        {"[config]\nautoboot=1\n", 3, 1},                 /* no key: hekate's default */
+        {"[config]\nbootwait = 9\n", 3, 0},               /* a space before '=' hides the key */
+        {"[config]\nbootwait=99\n", 3, 0},                /* above 20: hekate falls back to 3 */
+        {"[config]\nbootwait=-1\n", 3, 0},
+        {"[config]\nbootwait=0\n", 0, 0},
+        {"[config]\nautoboot=1\nbootwait=5\n[A]\nbootwait=2\n", 2, 1},
+    };
+    for (size_t i = 0; i < sizeof R / sizeof R[0]; i++) {
+        put("h.ini", R[i].ini);
+        bsnx_hekate_read("h.ini", &h);
+        assert(h.state == BSNX_HK_OK && h.delay == R[i].delay && h.autoboot == R[i].autoboot);
+    }
+
+    /* never written: out of range, no [config], BOM, binary file */
+    put("h.ini", "[config]\nbootwait=5\n");
+    static const int NO[] = {0, 2, 7, 20, 21};
+    for (size_t i = 0; i < sizeof NO / sizeof NO[0]; i++) assert(bsnx_hekate_set_delay("h.ini", "h.memo", NO[i]));
+    assert(!strcmp(get("h.ini"), "[config]\nbootwait=5\n"));
+    assert(!bsnx_hekate_set_delay("h.ini", "h.memo", 5));               /* same value: no write, no memo */
+    assert(!bsnx_file_exists("h.ini.bgh.bak") && !bsnx_file_exists("h.memo"));
+    static const char *BAD[] = { "", "[CFW]\nfss0=a\n", " [config]\n", "\xEF\xBB\xBF[config]\nbootwait=1\n" };
+    for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++) {
+        put("h.ini", BAD[i]);
+        bsnx_hekate_read("h.ini", &h);
+        assert(h.state == BSNX_HK_NO_CONFIG && bsnx_hekate_set_delay("h.ini", "h.memo", 5) && !strcmp(get("h.ini"), BAD[i]));
+    }
+    FILE *f = fopen("h.ini", "wb"); assert(f); fwrite("[config]\n\0x\n", 1, 12, f); fclose(f);
+    bsnx_hekate_read("h.ini", &h);
+    assert(h.state == BSNX_HK_UNREADABLE && bsnx_hekate_set_delay("h.ini", "h.memo", 5));
+    remove("h.ini");
+    bsnx_hekate_read("h.ini", &h);
+    assert(h.state == BSNX_HK_NO_FILE && bsnx_hekate_set_delay("h.ini", "h.memo", 5) && !bsnx_file_exists("h.ini"));
+
+    /* a write cut off between the renames is undone, an existing file is never replaced */
+    put("h.ini.old", "[config]\n");
+    bsnx_hekate_recover("h.ini");
+    assert(!strcmp(get("h.ini"), "[config]\n") && !bsnx_file_exists("h.ini.old"));
+    put("h.ini.old", "stale");
+    bsnx_hekate_recover("h.ini");
+    assert(!strcmp(get("h.ini"), "[config]\n"));
+    remove("h.ini"); remove("h.ini.old");
+
+    /* undo: back to the value from before the first change, 0 included */
+    int sec = -1;
+    put("h.ini", "[config]\nautoboot=1\nbootwait=0\n");
+    assert(!bsnx_hekate_restore_delay("h.ini", "h.memo", &sec));         /* nothing was changed yet */
+    assert(!bsnx_hekate_set_delay("h.ini", "h.memo", 4) && !bsnx_hekate_set_delay("h.ini", "h.memo", 6));
+    assert(bsnx_hekate_restore_delay("h.ini", "h.memo", &sec) == 1 && sec == 0);
+    assert(!strcmp(get("h.ini"), "[config]\nautoboot=1\nbootwait=0\n") && !bsnx_file_exists("h.memo"));
+    /* changed in hekate since: that choice stays */
+    assert(!bsnx_hekate_set_delay("h.ini", "h.memo", 4));
+    put("h.ini", "[config]\nbootwait=2\n");
+    assert(!bsnx_hekate_restore_delay("h.ini", "h.memo", &sec) && !strcmp(get("h.ini"), "[config]\nbootwait=2\n"));
+    /* ... and a later change from the app goes back to it, not to the older one */
+    put("h.memo", "before=0\nset=4\n");
+    assert(!bsnx_hekate_set_delay("h.ini", "h.memo", 3));
+    assert(bsnx_hekate_restore_delay("h.ini", "h.memo", &sec) == 1 && sec == 2);
+    /* no way to note the old value: nothing is changed */
+    put("h.ini", "[config]\nbootwait=1\n");
+    assert(bsnx_hekate_set_delay("h.ini", "no-such-dir/memo", 3) && !strcmp(get("h.ini"), "[config]\nbootwait=1\n"));
+    remove("h.ini"); remove("h.ini.bgh.bak"); remove("h.memo");
+
+    /* the values offered (3..6), and the way back to what the file had */
+    assert(bsnx_delay_step(3, 3, 1) == 4 && bsnx_delay_step(3, 3, -1) == 6 && bsnx_delay_step(6, 3, 1) == 3);
+    assert(bsnx_delay_step(0, 0, 1) == 3 && bsnx_delay_step(3, 0, -1) == 0 && bsnx_delay_step(6, 0, 1) == 0);
+    assert(bsnx_delay_step(6, 10, 1) == 10 && bsnx_delay_step(10, 10, 1) == 3 && bsnx_delay_step(10, 10, -1) == 6);
+
+    /* old logo: the newest backup returns, our picture goes, a foreign one is never touched */
+    static uint32_t fb[BSNX_W * BSNX_H];
+    #define OURS() do { FILE *f = fopen("l.bmp", "wb"); assert(f && !bsnx_write_bootlogo_bmp(f, fb)); fclose(f); } while (0)
+    assert(bsnx_restore_picture("l.bmp") == BSNX_RESTORE_NOTHING);
+    OURS();
+    assert(bsnx_restore_picture("l.bmp") == BSNX_RESTORE_REMOVED && !bsnx_file_exists("l.bmp"));
+    put("l.bmp", "first");
+    assert(bsnx_restore_picture("l.bmp") == BSNX_RESTORE_FOREIGN && !strcmp(get("l.bmp"), "first"));
+    assert(!bsnx_keep_foreign("l.bmp"));
+    put("l.bmp", "second");
+    assert(!bsnx_keep_foreign("l.bmp"));
+    OURS();
+    assert(bsnx_restore_picture("l.bmp") == BSNX_RESTORE_OLD);
+    assert(!strcmp(get("l.bmp"), "second") && !bsnx_file_exists("l.bmp.bak2") && !strcmp(get("l.bmp.bak"), "first"));
+    /* a gap left by the user does not make an old backup look like the newest */
+    rename("l.bmp.bak", "l.bmp.bak3");
+    put("l.bmp", "third");
+    assert(!bsnx_keep_foreign("l.bmp") && bsnx_file_exists("l.bmp.bak4") && !bsnx_file_exists("l.bmp.bak"));
+    assert(bsnx_restore_picture("l.bmp") == BSNX_RESTORE_OLD && !strcmp(get("l.bmp"), "third"));
+    remove("l.bmp"); remove("l.bmp.bak3");
+}
+
 int main(void) {
     char out[256] = "sdmc:/bootloader/bootlogo.bmp", log[512];
     bsnx_info a, b;
@@ -154,7 +288,16 @@ int main(void) {
     int star = a.ami_energystar;
     ui_change(&a, &u, 0, 1);  assert(u.row == UI_ESTAR);
     ui_change(&a, &u, 1, 0);  assert(a.ami_energystar == !star);
+    ui_change(&a, &u, 0, 1);  assert(u.row == UI_DELAY);
+    u.dirty = 0;
+    ui_change(&a, &u, 1, 0);  assert(!u.dirty && !u.delay);      /* no hekate_ipl.ini: nothing to change */
+    u.hk.state = BSNX_HK_OK; u.hk.delay = u.delay = 3;
+    ui_change(&a, &u, 1, 0);  assert(u.delay == 4 && u.dirty);
+    ui_change(&a, &u, -1, 0); assert(u.delay == 3);
     ui_change(&a, &u, 0, 1);  assert(u.row == UI_SAVE);
+    ui_change(&a, &u, 0, 1);  assert(u.row == UI_RESTORE);
+    u.dirty = 0;
+    ui_change(&a, &u, 1, 0);  assert(!u.dirty);                  /* an action, not a setting */
     ui_change(&a, &u, 0, 1);  assert(u.row == UI_LAYOUT);
     ui_change(&a, &u, 1, 0);  assert(a.layout == BSNX_LAYOUT_CLASSIC && u.row == UI_LAYOUT);
     ui_change(&a, &u, -1, 0); assert(a.layout == BSNX_LAYOUT_AMI);
@@ -203,6 +346,7 @@ int main(void) {
     f = fmemopen((void *)tm, strlen(tm), "r");
     p = bsnx_config_apply(f, &a, out, sizeof out, log, sizeof log); fclose(f);
     assert(p == 0 && a.cpu_mhz == 133);
+    hekate_tests();
     puts("config_test OK");
     return 0;
 }
