@@ -56,6 +56,7 @@ static void text(uint32_t *fb, int x, int y, const char *s, uint32_t c, int max)
 void ui_preview_info(const bsnx_info *info, const ui_state *s, bsnx_info *out) {
     *out = *info;
     if (info->layout == BSNX_LAYOUT_AMI) return;   /* AMI layout: no holiday pictures */
+    if (info->holidays.enabled && out->monitor >= BSNX_MONITOR_HALLOWEEN) out->monitor = BSNX_MONITOR_VGA;
     int season = HOL_NONE;
     if (s->row == UI_HALLOWEEN) season = HOL_HALLOWEEN;
     else if (s->row == UI_NEWYEAR) season = HOL_NEWYEAR;

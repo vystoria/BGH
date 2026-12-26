@@ -6,7 +6,7 @@ from PIL import Image, ImageChops
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 ARGS = ['firmware=20.5.0', 'version=1.9.5', 'product=Nintendo Switch OLED', 'cpu=Nvidia Tegra X1+ SoC',
         'model_code=HEG-001', 'soc_code=T210B01', 'date=12/24/26', 'emmc=64G', 'sd=512G',
-        'sec_master=emuMMC (partition)']
+        'sec_master=emuMMC (partition)', 'memory=4194304K OK']
 failed = 0
 for name in ('halloween', 'newyear'):
     with tempfile.TemporaryDirectory() as d:

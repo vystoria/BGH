@@ -9,7 +9,7 @@
 
 Turn your Nintendo Switch boot logo into an old-school BIOS screen with your console’s real specs. Two layouts: the classic Award-style BIOS and an AMI POST-style screen.
 
-![BIOS-style boot screen showing Switch specs](preview.png)
+![BIOS-style boot screen showing Switch specs](docs/preview.png)
 
 ## [⬇ Download the latest release](https://github.com/vystoria/BGH/releases/latest)
 
@@ -40,48 +40,9 @@ Holiday pictures, the side logo, the serial number and `line1`–`line4` do not 
 
 On both layouts the CPU clock is read from the system when you save (so an overclock shows up). The core count is 4: the system only reports the 3 cores an app may use.
 
-## What’s new in 1.5.0
+## Changelog
 
-- The Classic layout and its menu are closer to a real Award BIOS.
-
-<details>
-<summary>Earlier versions</summary>
-
-## What’s new in 1.4.1
-
-- The AMI layout is closer to a real AMIBIOS: the `AMIBIOS(C)` banner, memory in MB and the `BIOS SETUP UTILITY` menu.
-- Fixed outdated comments in the default `config.ini`.
-
-## What’s new in 1.4.0
-
-- Optional Energy Star logo on the AMI POST screen (**Energy Star** in the menu).
-- Code cleanup.
-
-## What’s new in 1.3.1
-
-- The AMI menu now works like the classic one (**Left/Right** change, **A** saves) and has a preview.
-
-## What’s new in 1.3.0
-
-- Second layout: AMI POST-style screen (`Layout` in the app, `layout = ami`) with the six color themes.
-- The `custom` theme is now called `blue` and is white on blue by default. Old configs keep working.
-
-## What’s new in 1.2.0
-
-- The project is now called **BGH**. Settings move to `sd:/config/BGH/` by themselves; you can delete the old `sd:/switch/bootscreen-vga-hekate/` folder.
-- A new BIOS Setup style interface with a preview.
-
-## What’s new in 1.1.0
-
-- Halloween and New Year screens with automatic switching by date.
-- New styles: monochrome VGA, green, amber, inverse, custom colors.
-- Full-screen preview, and the chosen style is remembered.
-- The app has its own icon.
-- Fixed: a boot logo you replaced by hand is no longer overwritten without a backup.
-- Fixed: the app no longer saves its own picture as the backup of your logo.
-- Fixed: very long lines and a BOM in `config.ini`.
-
-</details>
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 

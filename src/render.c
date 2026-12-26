@@ -280,7 +280,7 @@ static void draw_art(uint32_t *fb, const holiday_run *runs, size_t n, const uint
     }
 }
 
-/* big 5x7 digits, 10 px per cell, four of them at (960, 290) */
+/* big 5x7 digits, 10 px per cell, four of them at (960, 270) */
 static void draw_year(uint32_t *fb, int year) {
     static const uint8_t DIGITS[10][7] = {
         {31,17,17,17,17,17,31}, { 4,12, 4, 4, 4, 4,31}, {31, 1, 1,31,16,16,31}, {31, 1, 1,31, 1, 1,31},
@@ -292,7 +292,7 @@ static void draw_year(uint32_t *fb, int year) {
         for (int r = 0; r < 7; r++)
             for (int c = 0; c < 5; c++)
                 if (DIGITS[v % 10][r] & (16 >> c))
-                    fill_rect(fb, 960 + 65 * k + 10 * c, 290 + 10 * r, 10, 10, 0xFFFFFF55u);
+                    fill_rect(fb, 960 + 65 * k + 10 * c, 270 + 10 * r, 10, 10, 0xFFFFFF55u);
 }
 
 void bsnx_ami_memory(const bsnx_info *in, char *out, size_t n) {
