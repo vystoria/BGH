@@ -2,6 +2,16 @@
 
 [Русский](CHANGELOG.ru.md)
 
+## 1.9.0
+
+- Saving and **Restore Old Logo** now end with a result window: **A** reboots the console, **B** does it later. On Erista the reboot goes through hekate (`sd:/bootloader/update.bin`), so the logo can be seen.
+- The menu shows whether the logo is installed. Until it is, the action is called **Install Boot Logo** and the boot delay starts at 3 seconds.
+- **Restore Old Logo** is greyed out when there is nothing to undo.
+- Simpler menu: the holiday date rows are gone (dates are in the **Holiday pictures** help, the pictures are in the full preview with **left/right**), and the AMI system information is shorter.
+- Renamed rows: Color style, Hekate hint, Holiday pictures.
+- Checking for an update no longer requires saving first.
+- Fixed: a diagonal push of the stick changed the value of the neighbouring row.
+
 ## 1.8.0
 
 - **Restore Old Logo** has a second answer: **Y** also turns the boot delay off (`bootwait=0`). hekate then boots at once without any boot logo; hold **VOL-** from power on for its menu.

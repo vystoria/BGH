@@ -6,7 +6,7 @@
  * It can also set hekate's Boot time delay (src/hekate.c).
  * With holidays on it also prepares the holiday pictures and installs the small background module
  * (sysmodule/) that swaps them in by date.
- * On request it also updates itself from GitHub Releases (nx/update.c).
+ * On request it also updates itself from GitHub Releases (nx/update.c) and reboots (nx/reboot.c).
  */
 #include <switch.h>
 #include <stdarg.h>
@@ -22,6 +22,7 @@
 #include "config.h"
 #include "ui.h"
 #include "update.h"
+#include "reboot.h"
 
 #define MODULE_ID     "4200000000B007AE"                 /* must match sysmodule/config.json */
 #define MODULE_DIR    "sdmc:/atmosphere/contents/" MODULE_ID
@@ -422,9 +423,19 @@ static const char *module_state(void) {
     return bsnx_file_exists(MODULE_LOG) ? "installed" : "reboot to start";
 }
 
-static void load_hekate(ui_state *ui) {
+/* what is on the SD card now; the menu shows it and greys out what makes no sense */
+static void refresh_state(ui_state *ui, const char *out) {
+    ui->installed = bsnx_is_own_bmp(out);
+    ui->no_restore = !(ui->installed || bsnx_file_exists(MODULE_FLAG) || bsnx_file_exists(MODULE_EXEFS) ||
+                       bsnx_file_exists(DELAY_MEMO));
+    ui->module = module_state();
+}
+
+/* Also picks the delay of the menu row: a logo that is not installed yet starts at 3 seconds. */
+static void load_hekate(ui_state *ui, const char *out) {
     bsnx_hekate_read(BSNX_HEKATE_INI, &ui->hk);
-    ui->delay = ui->hk.delay;
+    refresh_state(ui, out);
+    ui->delay = ui->installed ? ui->hk.delay : BSNX_DELAY_MIN;
 }
 
 /* Returns: 0 = Saved, 1 = Saved with warning, -1 = Error */
@@ -456,7 +467,7 @@ static int save(const bsnx_info *info, ui_state *ui, const char *out, char *msg,
             snprintf(msg, msz, "Saved, but boot delay was not.\nCheck sd:/bootloader/hekate_ipl.ini");
             return -1;
         }
-        load_hekate(ui);
+        load_hekate(ui, out);
     }
     return rc;
 }
@@ -476,7 +487,7 @@ static int drop_delay(ui_state *ui, char *line, size_t n) {
         snprintf(line, n, "Could not turn off the boot delay.");
         return -1;
     }
-    load_hekate(ui);
+    bsnx_hekate_read(BSNX_HEKATE_INI, &ui->hk);
     snprintf(line, n, ui->hk.autoboot_list ? "Delay is off, bootloader/ini may differ."
                                            : "No delay, no logo. Hold VOL- for hekate.");
     return 0;
@@ -516,10 +527,21 @@ static int restore(bsnx_info *info, ui_state *ui, const char *out, int no_delay,
         else if (rc < 0) { snprintf(delay, sizeof delay, "Could not restore the boot delay."); failed = 1; }
         else             snprintf(delay, sizeof delay, "Boot delay left as it is.");
     }
-    load_hekate(ui);
+    load_hekate(ui, out);
 
     snprintf(msg, msz, "%s\n%s", picture, delay);
     return failed ? -1 : 0;
+}
+
+/* the popup after Save: what happened and what the next boot will look like (lines of 46 characters) */
+static void saved_text(char *t, size_t n, const ui_state *ui, int was_installed, int warning) {
+    snprintf(t, n, "%s", warning ? "Saved, with a warning." : was_installed ? "Changes saved." : "Boot logo installed.");
+    if (ui->hk.state == BSNX_HK_OK) {
+        if (!ui->hk.autoboot)       rep(t, n, "\nAuto Boot is off in hekate: no logo yet.");
+        else if (ui->hk.delay == 0) rep(t, n, "\nBoot delay is 0: the logo will not show.");
+        else                        rep(t, n, "\nThe logo stays for %d sec on boot.", ui->hk.delay);
+    }
+    if (!strcmp(module_state(), "reboot to start")) rep(t, n, "\nA reboot also starts holiday pictures.");
 }
 
 static void present(Framebuffer *fb, const uint32_t *src) {
@@ -570,7 +592,7 @@ int main(int argc, char **argv) {
 
     bsnx_info info;
     bsnx_info_defaults(&info);
-    static char report[1536], log[512], out[256], status[400];
+    static char report[1536], log[512], out[256], status[400], popup[256];
     snprintf(out, sizeof out, "%s", BSNX_DEFAULT_OUT);
     probe_system(&info, report, sizeof report);
 
@@ -595,7 +617,7 @@ int main(int argc, char **argv) {
     ui.report = report; ui.log = log; ui.status = status;
     bsnx_recover(out);
     bsnx_recover(BSNX_HEKATE_INI);
-    load_hekate(&ui);
+    load_hekate(&ui, out);
     int redraw = 1, full = 0, present_left = 2;
     AppletFocusState last_focus = appletGetFocusState();
     const u64 WATCH_BTNS = HidNpadButton_A | HidNpadButton_B | HidNpadButton_X | HidNpadButton_Y |
@@ -610,10 +632,18 @@ int main(int argc, char **argv) {
         }
         padUpdate(&pad);
         u64 down = padGetButtonsDown(&pad) & WATCH_BTNS;
-        int do_save = 0, do_restore = 0, no_delay = 0, do_check = 0, do_update = 0;
+        int do_save = 0, do_restore = 0, no_delay = 0, do_check = 0, do_update = 0, do_reboot = 0;
         if (down) redraw = 1;
-        if (full)              { if (down & (HidNpadButton_B | HidNpadButton_X)) full = 0; }
+        if (full) {
+            if (down & (HidNpadButton_B | HidNpadButton_X)) full = 0;
+            else if (down & HidNpadButton_AnyRight) ui.full_view = (ui.full_view + 1) % 3;
+            else if (down & HidNpadButton_AnyLeft)  ui.full_view = (ui.full_view + 2) % 3;
+        }
         else if (ui.info_page) { if (down & (HidNpadButton_B | HidNpadButton_Y)) ui.info_page = 0; }
+        else if (ui.popup) {
+            if (down & HidNpadButton_A) do_reboot = 1;
+            if (down & (HidNpadButton_A | HidNpadButton_B)) ui.popup = NULL;
+        }
         else if (ui.ask_exit)  { if (down & HidNpadButton_A) break; if (down & HidNpadButton_B) ui.ask_exit = 0; }
         else if (ui.ask_restore) {
             no_delay = (down & HidNpadButton_Y) && !(down & (HidNpadButton_A | HidNpadButton_B)) && ui.hk.state == BSNX_HK_OK;
@@ -628,6 +658,7 @@ int main(int argc, char **argv) {
             /* the same controls in both layouts */
             int step = (down & HidNpadButton_AnyRight) ? 1 : (down & HidNpadButton_AnyLeft) ? -1 : 0;
             int move = (down & HidNpadButton_AnyDown) ? 1 : (down & HidNpadButton_AnyUp) ? -1 : 0;
+            if (move) step = 0;    /* a diagonal push of the stick must not change the next row */
             ui_change(&info, &ui, step, move);
             if (down & HidNpadButton_A) {
                 int act = ui_press_a(&info, &ui);
@@ -635,7 +666,7 @@ int main(int argc, char **argv) {
                 if (act == UI_ACT_RESTORE) ui.ask_restore = 1;   /* asks first, saves nothing */
                 if (act == UI_ACT_UPDATE)  do_check = 1;
             }
-            if (down & HidNpadButton_X) full = 1;
+            if (down & HidNpadButton_X) { full = 1; ui.full_view = 0; }
             if (down & HidNpadButton_Y) ui.info_page = 1;
             if (down & HidNpadButton_Plus) { if (!ui.dirty) break; ui.ask_exit = 1; }
             if (down & HidNpadButton_B) ui.ask_exit = 1;     /* B always asks: easy to hit by mistake */
@@ -644,32 +675,50 @@ int main(int argc, char **argv) {
         if (redraw) {
             if (!today(&ui.year, &ui.month, &ui.day)) ui.year = 0;
             if (do_save) {
+                int was_installed = ui.installed;
                 ui.dirty = 0;
                 busy(&fb, &info, &ui, status, sizeof status, "Saving...");
                 appletLockExit();                  /* HOME -> close waits for the writes */
                 int rc = save(&info, &ui, out, status, sizeof status); /* reuses g_fb, redrawn below */
                 appletUnlockExit();
+                refresh_state(&ui, out);
                 if (rc < 0) { ui.info_page = 1; ui.dirty = 1; }   /* error: keep unsaved state */
-                else if (rc > 0) { ui.info_page = 1; }            /* warning: saved, show full details */
+                else {
+                    if (rc > 0) ui.info_page = 1;                 /* warning: full details first */
+                    saved_text(popup, sizeof popup, &ui, was_installed, rc > 0);
+                    ui.popup = popup;
+                    padUpdate(&pad);      /* a button pressed while saving must not answer the popup */
+                }
             }
             if (do_restore) {
                 appletLockExit();
-                restore(&info, &ui, out, no_delay, status, sizeof status);   /* unsaved picture settings stay unsaved */
+                int rc = restore(&info, &ui, out, no_delay, status, sizeof status);   /* unsaved picture settings stay unsaved */
                 appletUnlockExit();
-                ui.info_page = 1;                                 /* show what was done */
+                ui.row = UI_SAVE;                                 /* lands on Install */
+                if (rc < 0) ui.info_page = 1;
+                else {
+                    ui.popup = status;
+                    padUpdate(&pad);
+                }
             }
             if (do_check) {
-                if (ui.dirty) {                 /* the main screen hides the status while unsaved */
-                    snprintf(status, sizeof status, "Save your settings first, then check for an update.");
-                    ui.info_page = 1;
+                if (!self) {
+                    snprintf(status, sizeof status, "Start BGH from hbmenu to update.");
+                    if (ui.dirty) ui.info_page = 1;    /* the main screen hides the status while unsaved */
                 }
-                else if (!self) snprintf(status, sizeof status, "Start BGH from hbmenu to update.");
                 else {
                     busy(&fb, &info, &ui, status, sizeof status, "Checking for update...");
                     int rc = bsnx_update_check(ui.new_version, sizeof ui.new_version, status, sizeof status);
                     if (rc > 0) ui.ask_update = 1;
-                    else if (rc < 0) ui.info_page = 1;
+                    else if (rc < 0 || ui.dirty) ui.info_page = 1;
                     padUpdate(&pad);      /* a button pressed while waiting must not answer the popup */
+                }
+            }
+            if (do_reboot) {
+                busy(&fb, &info, &ui, status, sizeof status, "Rebooting...");
+                if (bsnx_reboot()) {
+                    snprintf(status, sizeof status, "Reboot failed. Use the power menu.");
+                    if (ui.dirty) ui.info_page = 1;
                 }
             }
             if (do_update) {
@@ -681,7 +730,7 @@ int main(int argc, char **argv) {
                 else if (envHasNextLoad() && R_SUCCEEDED(envSetNextLoad(self, args))) quit = 1;   /* start the new one */
                 else snprintf(status, sizeof status, "Updated. Start BGH again.");
             }
-            ui.module = module_state();
+            refresh_state(&ui, out);
             if (full) ui_draw_full(&info, &ui, g_fb);
             else ui_draw(&info, &ui, g_fb, g_scratch);
             redraw = 0;

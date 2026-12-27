@@ -9,6 +9,7 @@
 #define WHITE_ 0xFFFFFFFFu
 #define RED    0xFFAA0000u
 #define BLACK_ 0xFF000000u
+#define DIM    0xFF555555u
 
 static void rect(uint32_t *fb, int x, int y, int w, int h, uint32_t c) {
     int x0 = x < 0 ? 0 : x;
@@ -58,9 +59,7 @@ void ui_preview_info(const bsnx_info *info, const ui_state *s, bsnx_info *out) {
     if (info->layout == BSNX_LAYOUT_AMI) return;   /* AMI layout: no holiday pictures */
     if (info->holidays.enabled && out->monitor >= BSNX_MONITOR_HALLOWEEN) out->monitor = BSNX_MONITOR_VGA;
     int season = HOL_NONE;
-    if (s->row == UI_HALLOWEEN) season = HOL_HALLOWEEN;
-    else if (s->row == UI_NEWYEAR) season = HOL_NEWYEAR;
-    else if ((s->row == UI_HOLIDAYS || s->row == UI_SAVE) && info->holidays.enabled && s->year)
+    if ((s->row == UI_HOLIDAYS || s->row == UI_SAVE) && info->holidays.enabled && s->year)
         season = hol_season(&info->holidays, s->month, s->day);
     if (season == HOL_HALLOWEEN) out->monitor = BSNX_MONITOR_HALLOWEEN;
     if (season == HOL_NEWYEAR)   out->monitor = BSNX_MONITOR_NEWYEAR;
@@ -154,22 +153,29 @@ static const char *delay_help(const ui_state *s) {
     if (s->delay == 0)            return "No boot logo. Hold VOL- from power\non to open the hekate menu.";
     if (s->delay < BSNX_DELAY_MIN) return "Too short to see the logo and react.\nPick 3 sec or more.";
     if (s->hk.autoboot_list)      return "A bootwait= line in bootloader/ini\nwould override this delay.";
+    if (!s->installed && s->delay != s->hk.delay) {
+        static char buf[96];
+        snprintf(buf, sizeof buf, "Install will set %d sec.\nhekate has %d sec now.", s->delay, s->hk.delay);
+        return buf;
+    }
     return "hekate waits this long on boot.\nVOL- meanwhile opens its menu.";
 }
 
 /* ---------- input ---------- */
 /* AMI has no serial number and no holiday rows, classic has no AMI Energy Star row. */
-static int row_visible(int layout, int r) {
+static int row_visible(const ui_state *s, int layout, int r) {
+    if (r == UI_RESTORE && s->no_restore) return 0;
     if (layout != BSNX_LAYOUT_AMI) return r != UI_ESTAR;
     return r == UI_LAYOUT || r == UI_STYLE || r == UI_HINT || r == UI_ESTAR || r >= UI_DELAY;
 }
 
 void ui_change(bsnx_info *info, ui_state *s, int step, int move) {
-    if (move) do s->row = (s->row + UI_ROWS + move) % UI_ROWS; while (!row_visible(info->layout, s->row));
+    if (move) do s->row = (s->row + UI_ROWS + move) % UI_ROWS; while (!row_visible(s, info->layout, s->row));
     if (!step) return;
     if (s->row == UI_DELAY) {
         if (s->hk.state != BSNX_HK_OK) return;
-        s->delay = bsnx_delay_step(s->delay, s->hk.delay, step);
+        /* a new install offers 3..6 only: less would hide the logo */
+        s->delay = bsnx_delay_step(s->delay, s->installed ? s->hk.delay : BSNX_DELAY_MIN, step);
         s->dirty = 1;
         return;
     }
@@ -195,25 +201,62 @@ int ui_press_a(bsnx_info *info, ui_state *s) {
 void ui_draw_full(const bsnx_info *info, const ui_state *s, uint32_t *fb) {
     bsnx_info pic;
     ui_preview_info(info, s, &pic);
+    int classic = info->layout != BSNX_LAYOUT_AMI;
+    if (classic && s->full_view) {
+        pic.monitor = s->full_view == 1 ? BSNX_MONITOR_HALLOWEEN : BSNX_MONITOR_NEWYEAR;
+        if (s->year) pic.newyear_year = hol_newyear_year(s->year, s->month);
+    }
     bsnx_render(&pic, fb);
-    rect(fb, BSNX_W - 144, BSNX_H - 40, 128, 32, GRAY);
-    text(fb, BSNX_W - 136, BSNX_H - 40, "B: Back", BLACK_, 7);
+    const char *hint = classic ? "\x1B\x1A: Holidays  B: Back" : "B: Back";
+    int w = (int)strlen(hint) * 16 + 16;
+    rect(fb, BSNX_W - 16 - w, BSNX_H - 40, w, 32, GRAY);
+    text(fb, BSNX_W - 8 - w, BSNX_H - 40, hint, BLACK_, 30);
 }
 
-/* the open yes/no question, or NULL */
-static const char *question(const ui_state *s, char *buf, size_t n) {
-    if (s->ask_restore) return "Remove BGH boot logo?";
-    if (s->ask_update) { snprintf(buf, n, "Update to %s?", s->new_version); return buf; }
-    if (s->ask_exit)    return s->dirty ? "Quit without saving?" : "Quit BGH?";
-    return NULL;
-}
-
-/* ---------- AMI layout: AMIBIOS8 "BIOS SETUP UTILITY" style menu ---------- */
 static void centered(uint32_t *fb, int y, const char *s, uint32_t c) {
-    int x = (BSNX_W - (int)strlen(s) * 16) / 2;
+    int x = (BSNX_W - (int)strcspn(s, "\n") * 16) / 2;
     text(fb, x < 0 ? 0 : x, y, s, c, 80);
 }
 
+static int line_count(const char *s) {
+    int n = 1;
+    for (; *s; s++) if (*s == '\n') n++;
+    return n;
+}
+
+static int centered_lines(uint32_t *fb, int y, const char *s, uint32_t c) {
+    for (; s; y += 32) {
+        centered(fb, y, s, c);
+        s = strchr(s, '\n');
+        if (s) s++;
+    }
+    return y;
+}
+
+/* Restore has a third answer, if hekate_ipl.ini can be changed */
+static int offers_no_delay(const ui_state *s) { return s->ask_restore && s->hk.state == BSNX_HK_OK; }
+
+/* The open question or result, centered, in the colors of the layout. Draws nothing if there is none. */
+static void popup(const ui_state *s, uint32_t *fb, uint32_t bg, uint32_t keys) {
+    char buf[64];
+    const char *head, *answers = "A: Yes    B: No";
+    if (s->popup)            { head = s->popup; answers = "A: Reboot now    B: Later"; }
+    else if (s->ask_restore) {
+        head = "Bring back your old boot logo?";
+        answers = offers_no_delay(s) ? "A: Yes\nY: Yes, and show no logo at all\nB: Cancel" : "A: Yes    B: Cancel";
+    } else if (s->ask_update) {
+        snprintf(buf, sizeof buf, "Update to %s?%s", s->new_version, s->dirty ? "\nUnsaved changes will be lost." : "");
+        head = buf;
+    } else if (s->ask_exit)  head = s->dirty ? "Quit without saving?" : "Quit BGH?";
+    else return;
+    int h = (line_count(head) + line_count(answers)) * 32 + 80, y = (BSNX_H - h) / 2;
+    rect(fb, 256, y, 768, h, bg);
+    frame(fb, 264, y + 8, 752, h - 16);
+    y = centered_lines(fb, y + 32, head, WHITE_);
+    centered_lines(fb, y + 16, answers, keys);
+}
+
+/* ---------- AMI layout: AMIBIOS8 "BIOS SETUP UTILITY" style menu ---------- */
 static void ami_field(uint32_t *fb, int y, const char *label, const char *value, uint32_t c) {
     text(fb, 32, y, label, c, 18);
     text(fb, 336, y, value, c, 21);
@@ -224,26 +267,6 @@ static void ami_option(uint32_t *fb, int y, const char *label, const char *value
     char buf[32];
     snprintf(buf, sizeof buf, selected ? "< %s >" : "[%s]", value);
     ami_field(fb, y, label, buf, selected ? WHITE_ : BLUE);
-}
-
-/* Restore has a third answer, if hekate_ipl.ini can be changed */
-static int offers_no_delay(const ui_state *s) { return s->ask_restore && s->hk.state == BSNX_HK_OK; }
-
-#define ANSWER_NO_DELAY "Y: Yes, no delay, no logo"
-
-static void ami_popup(uint32_t *fb, const char *q, int no_delay) {
-    rect(fb, 320, 256, 640, 192, BLUE);
-    frame(fb, 328, 264, 624, 176);
-    centered(fb, 288, q, WHITE_);
-    if (no_delay) {
-        centered(fb, 328, "A: Yes", WHITE_);
-        centered(fb, 360, ANSWER_NO_DELAY, WHITE_);
-        centered(fb, 392, "B: No", WHITE_);
-        return;
-    }
-    rect(fb, 432, 368, 160, 32, GRAY);
-    text(fb, 448, 368, "A: Yes", BLUE, 8);
-    text(fb, 720, 368, "B: No", WHITE_, 8);
 }
 
 static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *scratch) {
@@ -263,14 +286,15 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
     rect(fb, BSNX_W - 10, 72, 2, 600, BLUE);
 
     if (s->info_page) {
-        text(fb, 32, 80, "System Log", BLACK_, 40);
+        text(fb, 32, 80, "System Info", BLACK_, 40);
         log_text(s, fb, 112, BLUE, RED);
         text(fb, 32, 638, "B / Y: Back", BLUE, 40);
         return;
     }
     rect(fb, 680, 72, 2, 600, BLUE);
 
-    const char *help = "Write config.ini, the boot picture\nand the boot delay.";
+    const char *help = s->installed ? "Write config.ini, the boot picture\nand the boot delay."
+                                    : "Put the BGH picture on boot\nand set the boot delay.";
     if (s->row == UI_LAYOUT)     help = "Classic (Award) or AMI POST\nboot picture and menu style.";
     else if (s->row == UI_STYLE) help = "Colors of the boot picture.\nShared with the Classic layout.";
     else if (s->row == UI_ESTAR) help = "Energy Star logo in the top\nright corner.";
@@ -280,6 +304,7 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
     else if (s->row == UI_UPDATE) help = "Look for a newer BGH on GitHub\nand install it.";
 
     text(fb, 32, 80, "Boot Settings", BLACK_, 30);
+    text(fb, 336, 80, s->installed ? "Logo: installed" : "Logo: NOT INSTALLED", s->installed ? BLACK_ : RED, 20);
     ami_option(fb, 112, "Layout", "AMI POST", s->row == UI_LAYOUT);
     ami_option(fb, 144, "Color Theme", info->monitor < BSNX_MONITOR_HALLOWEEN
                ? season_name(HOL_NONE, info, theme, sizeof theme) : "VGA", s->row == UI_STYLE);
@@ -289,29 +314,18 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
         snprintf(buf, sizeof buf, "%d sec", s->delay);
         ami_option(fb, 240, "Boot Delay", buf, s->row == UI_DELAY);
     } else ami_field(fb, 240, "Boot Delay", "N/A", s->row == UI_DELAY ? WHITE_ : BLUE);
-    text(fb, 32, 272, "> Save and Apply", s->row == UI_SAVE ? WHITE_ : BLUE, 30);
-    text(fb, 32, 304, "> Restore Old Logo", s->row == UI_RESTORE ? WHITE_ : BLUE, 30);
+    text(fb, 32, 288, s->installed ? "> Save Changes" : "> Install Boot Logo", s->row == UI_SAVE ? WHITE_ : BLUE, 30);
+    text(fb, 32, 320, "> Restore Old Logo", s->no_restore ? DIM : s->row == UI_RESTORE ? WHITE_ : BLUE, 30);
+    text(fb, 32, 352, "> Check for Update", s->row == UI_UPDATE ? WHITE_ : BLUE, 30);
 
-    text(fb, 32, 336, "> Check for Update", s->row == UI_UPDATE ? WHITE_ : BLUE, 30);
-
-    rect(fb, 32, 372, 624, 2, BLUE);              /* system information below */
-    ami_field(fb, 376, "Firmware Version", info->firmware, BLACK_);
-    snprintf(buf, sizeof buf, "%s %s", info->cfw_name, info->cfw_version);
-    ami_field(fb, 408, "CFW", buf, BLACK_);
+    rect(fb, 32, 412, 624, 2, BLUE);              /* system information below */
     snprintf(buf, sizeof buf, "%s %s",
              strncmp(info->product, "Nintendo ", 9) ? info->product : info->product + 9, info->model_code);
-    ami_field(fb, 440, "Platform", buf, BLACK_);
-    ami_field(fb, 472, "Processor", info->cpu, BLACK_);
-    snprintf(buf, sizeof buf, "%s / %s", info->cpu_speed, info->cpu_count);
-    ami_field(fb, 504, "Speed / Count", buf, BLACK_);
-    bsnx_ami_memory(info, buf, sizeof buf);
-    ami_field(fb, 536, "Total Memory", buf, BLACK_);
-    snprintf(buf, sizeof buf, "%s / %s", info->emmc, info->sd);
-    ami_field(fb, 568, "Storage / SD Card", buf, BLACK_);
-    ami_field(fb, 600, "emuMMC", info->secondary_master, BLACK_);
-    if (s->year) snprintf(buf, sizeof buf, "[%02d/%02d/%04d]", s->month, s->day, s->year);
-    else snprintf(buf, sizeof buf, "[Not set]");
-    ami_field(fb, 632, "System Date", buf, BLACK_);
+    ami_field(fb, 432, "Platform", buf, BLACK_);
+    ami_field(fb, 464, "Firmware Version", info->firmware, BLACK_);
+    snprintf(buf, sizeof buf, "%s %s", info->cfw_name, info->cfw_version);
+    ami_field(fb, 496, "CFW", buf, BLACK_);
+    ami_field(fb, 528, "emuMMC", info->secondary_master, BLACK_);
 
     bsnx_info pic;
     ui_preview_info(info, s, &pic);
@@ -320,14 +334,13 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
     draw_lines(fb, 704, 424, 456, help, BLUE, 35);
     rect(fb, 680, 496, 592, 2, BLUE);
     /* CP437: 0x18 0x19 = up/down arrows, 0x1B 0x1A = left/right */
-    draw_lines(fb, 704, 508, 572, "\x18\x19: Select Item\nA: Select\nY: System Log", BLUE, 18);
+    draw_lines(fb, 704, 508, 572, "\x18\x19: Select Item\nA: Select\nY: Info", BLUE, 18);
     draw_lines(fb, 1008, 508, 572, "\x1B\x1A: Change Value\nX: Full Preview\nB/+: Exit", BLUE, 16);
 
     if (s->dirty) text(fb, 704, 632, "* changes are not saved", RED, 35);
     else if (s->status) text(fb, 704, 632, s->status, BLUE, 35);
 
-    const char *q = question(s, buf, sizeof buf);
-    if (q) ami_popup(fb, q, offers_no_delay(s));
+    popup(s, fb, BLUE, WHITE_);
 }
 
 void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *scratch) {
@@ -339,43 +352,37 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
         return;
     }
     /* CP437: 0x18 0x19 = up/down arrows, 0x1B 0x1A = left/right */
-    bars(fb, "\x18\x19:Select Item  \x1B\x1A:Change Value  A:Select  X:Preview  Y:Log  B/+:Quit");
+    bars(fb, "\x18\x19:Select Item  \x1B\x1A:Change Value  A:Select  X:Preview  Y:Info  B/+:Quit");
     frame(fb, 8, 48, 610, 576); frame(fb, 632, 48, 642, 386); frame(fb, 632, 464, 642, 160);
 
-    static const int ROW_Y[UI_ROWS] = { 96, 176, 208, 0, 240, 320, 352, 384, 464, 512, 544, 576 };
-    static const char *LABEL[UI_ROWS] = { "Layout", "Everyday style", "Boot hint", "", "Serial number",
-                                          "Switch by date", "Halloween", "New Year", "Boot delay", "> SAVE SETUP",
-                                          "> RESTORE OLD LOGO", "> CHECK FOR UPDATE" };
+    static const int ROW_Y[UI_ROWS] = { 112, 160, 208, 0, 256, 304, 352, 448, 496, 544 };
+    const char *label[UI_ROWS] = { "Layout", "Color style", "Hekate hint", "", "Serial number",
+                                   "Holiday pictures", "Boot delay",
+                                   s->installed ? "> SAVE CHANGES" : "> INSTALL BOOT LOGO",
+                                   "> RESTORE OLD LOGO", "> CHECK FOR UPDATE" };
     static const char *HELP[UI_ROWS] = {
         "Classic (Award) or AMI boot picture and menu style", "Color theme of the everyday boot picture",
-        "Show the \"Hold ... to enter\" line on the boot picture", "",
-        "Print the console serial number on the boot picture", "Change the boot picture by date (Halloween, New Year)",
-        "Dates are set in config.ini", "Dates are set in config.ini", "",
+        "Show the \"Hold ... to enter Hekate\" line on the boot picture", "",
+        "Print the console serial number on the boot picture", "", "",
         "Write config.ini, the boot picture and the boot delay",
         "Remove BGH picture and module, bring back your old logo and boot delay",
         "Look for a newer BGH on GitHub and install it" };
     const hol_cfg *h = &info->holidays;
-    char buf[64], name[24];
-    text(fb, 48, 64, "LAYOUT", GRAY, 30);
-    text(fb, 48, 144, "EVERY DAY", GRAY, 30);
-    text(fb, 48, 288, "HOLIDAYS", GRAY, 30);
-    text(fb, 48, 432, "HEKATE", GRAY, 30);
+    char buf[96], name[24];
+    snprintf(buf, sizeof buf, "BGH v%s", BSNX_VERSION);
+    text(fb, 48, 64, buf, GRAY, 30);
     rect(fb, 32, ROW_Y[s->row], 560, 32, RED);
     for (int r = 0; r < UI_ROWS; r++) {
         if (r == UI_ESTAR) continue;
-        int off = (!h->enabled && (r == UI_HALLOWEEN || r == UI_NEWYEAR)) || (r == UI_DELAY && s->hk.state != BSNX_HK_OK);
-        text(fb, 48, ROW_Y[r], LABEL[r], r == s->row ? WHITE_ : off ? GRAY : YELLOW, 30);
+        int off = (r == UI_DELAY && s->hk.state != BSNX_HK_OK) || (r == UI_RESTORE && s->no_restore);
+        text(fb, 48, ROW_Y[r], label[r], r == s->row ? WHITE_ : off ? GRAY : YELLOW, 30);
         if (r >= UI_SAVE) continue;
         if (r == UI_LAYOUT)        snprintf(buf, sizeof buf, "< CLASSIC >");
         else if (r == UI_STYLE)    snprintf(buf, sizeof buf, "< %s >", season_name(HOL_NONE, info, name, sizeof name));
         else if (r == UI_HINT)     snprintf(buf, sizeof buf, "< %s >", info->hold_enabled ? "Enabled" : "Disabled");
         else if (r == UI_SERIAL)   snprintf(buf, sizeof buf, "< %s >", info->show_serial ? "Enabled" : "Disabled");
         else if (r == UI_HOLIDAYS) snprintf(buf, sizeof buf, "< %s >", h->enabled ? "Enabled" : "Disabled");
-        else if (r == UI_DELAY)    delay_value(s, buf, sizeof buf);
-        else {
-            int a = r == UI_HALLOWEEN ? h->hw_from : h->ny_from, b = r == UI_HALLOWEEN ? h->hw_to : h->ny_to;
-            snprintf(buf, sizeof buf, "%02d/%02d - %02d/%02d", a / 100, a % 100, b / 100, b % 100);
-        }
+        else                       delay_value(s, buf, sizeof buf);
         text(fb, 336, ROW_Y[r], buf, off ? GRAY : WHITE_, 16);
     }
 
@@ -389,40 +396,34 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
     snprintf(buf, sizeof buf, "PREVIEW: %s", season_name(season, &pic, name, sizeof name));
     text(fb, 672, 396, buf, YELLOW, 36);
 
-    if (!s->year) text(fb, 672, 480, "Today      : clock not set", WHITE_, 36);
-    else {
-        int today = h->enabled ? hol_season(h, s->month, s->day) : HOL_NONE;
-        snprintf(buf, sizeof buf, "Today %02d/%02d : %s", s->month, s->day, season_name(today, info, name, sizeof name));
-        text(fb, 672, 480, buf, WHITE_, 36);
-        int m = s->month, d = s->day, next = h->enabled ? next_change(h, s->year, &m, &d) : -1;
-        if (next >= 0) {
+    /* what is on the console right now */
+    text(fb, 672, 480, s->installed ? "Boot logo: INSTALLED" : "Boot logo: NOT INSTALLED",
+         s->installed ? WHITE_ : YELLOW, 36);
+    if (!s->installed) text(fb, 672, 520, "Select INSTALL BOOT LOGO to add it", WHITE_, 36);
+    else if (h->enabled && s->year) {
+        snprintf(buf, sizeof buf, "Today %02d/%02d : %s", s->month, s->day,
+                 season_name(hol_season(h, s->month, s->day), info, name, sizeof name));
+        text(fb, 672, 520, buf, WHITE_, 36);
+        int m = s->month, d = s->day, next = next_change(h, s->year, &m, &d);
+        if (s->module && !strcmp(s->module, "reboot to start"))
+            text(fb, 672, 552, "Holidays start after a reboot", WHITE_, 36);
+        else if (next >= 0) {
             snprintf(buf, sizeof buf, "Next  %02d/%02d : %s", m, d, season_name(next, info, name, sizeof name));
-            text(fb, 672, 512, buf, WHITE_, 36);
+            text(fb, 672, 552, buf, WHITE_, 36);
         }
     }
-    snprintf(buf, sizeof buf, "Module      : %s", s->module ? s->module : "unknown");
-    text(fb, 672, 544, buf, WHITE_, 36);
     if (s->dirty) text(fb, 672, 584, "* changes are not saved", YELLOW, 36);
     else if (s->status) text(fb, 672, 584, s->status, YELLOW, 36);
 
-    snprintf(buf, sizeof buf, "BGH v%s", BSNX_VERSION);
-    text(fb, 592 - (int)strlen(buf) * 16, 64, buf, GRAY, 16);   /* top right: no row is highlighted there */
-    char help[81];
-    snprintf(help, sizeof help, "%s", s->row == UI_DELAY ? delay_help(s) : HELP[s->row]);
+    char help[96];
+    if (s->row == UI_HOLIDAYS)
+        snprintf(help, sizeof help, "Halloween %02d/%02d-%02d/%02d, New Year %02d/%02d-%02d/%02d (set in config.ini)",
+                 h->hw_from / 100, h->hw_from % 100, h->hw_to / 100, h->hw_to % 100,
+                 h->ny_from / 100, h->ny_from % 100, h->ny_to / 100, h->ny_to % 100);
+    else if (s->row == UI_SAVE && !s->installed)
+        snprintf(help, sizeof help, "Put the BGH picture on boot and set the boot delay");
+    else snprintf(help, sizeof help, "%s", s->row == UI_DELAY ? delay_help(s) : HELP[s->row]);
     for (char *p = help; *p; p++) if (*p == '\n') *p = ' ';
     centered(fb, 636, help, WHITE_);              /* item help at the bottom, as Award does */
-    const char *q = question(s, buf, sizeof buf);
-    if (q && offers_no_delay(s)) {
-        rect(fb, 384, 272, 512, 176, RED);
-        frame(fb, 392, 280, 496, 160);
-        centered(fb, 296, q, WHITE_);
-        centered(fb, 336, "A: Yes", YELLOW);
-        centered(fb, 368, ANSWER_NO_DELAY, YELLOW);
-        centered(fb, 400, "B: No", YELLOW);
-    } else if (q) {
-        rect(fb, 384, 288, 512, 128, RED);
-        frame(fb, 392, 296, 496, 112);
-        centered(fb, 320, q, WHITE_);
-        centered(fb, 368, "A: Yes    B: No", YELLOW);
-    }
+    popup(s, fb, RED, YELLOW);
 }

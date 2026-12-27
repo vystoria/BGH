@@ -2,6 +2,7 @@
 #include "files.h"
 #include <ctype.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 void hol_defaults(hol_cfg *c) {
@@ -136,6 +137,8 @@ void hol_picture_path(char *out, size_t n, const char *dir, int season, int newy
 
 void hol_prune_pictures(const char *dir, int keep_from, int keep_count) {
     char path[300];
+    struct stat st;
+    if (stat(dir, &st)) return;   /* nothing was ever prepared: skip ~90 lookups on the SD card */
     if (!keep_count) {
         hol_picture_path(path, sizeof path, dir, HOL_NONE, 0);
         if (bsnx_is_own_bmp(path)) remove(path);
