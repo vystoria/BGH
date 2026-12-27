@@ -64,7 +64,7 @@ static void hekate_tests(void) {
 
     /* never written: out of range, no [config], BOM, binary file */
     put("h.ini", "[config]\nbootwait=5\n");
-    static const int NO[] = {0, 2, 7, 20, 21};
+    static const int NO[] = {-1, 1, 2, 7, 20, 21};
     for (size_t i = 0; i < sizeof NO / sizeof NO[0]; i++) assert(bsnx_hekate_set_delay("h.ini", "h.memo", NO[i]));
     assert(!strcmp(get("h.ini"), "[config]\nbootwait=5\n"));
     assert(!bsnx_hekate_set_delay("h.ini", "h.memo", 5));               /* same value: no write, no memo */
@@ -130,6 +130,13 @@ static void hekate_tests(void) {
     remove("h.ini"); remove("h.ini.bgh.bak"); remove("h.memo");
 
     /* the values offered (3..6), and the way back to what the file had */
+    /* "no delay" from Restore: 0 is written, and a later undo still brings the first delay back */
+    put("h.ini", "[config]\nautoboot=1\nbootwait=3\n");
+    remove("h.memo");
+    assert(!bsnx_hekate_set_delay("h.ini", "h.memo", 5) && !bsnx_hekate_set_delay("h.ini", "h.memo", 0));
+    assert(!strcmp(get("h.ini"), "[config]\nautoboot=1\nbootwait=0\n"));
+    assert(bsnx_hekate_restore_delay("h.ini", "h.memo", &sec) == 1 && sec == 3);
+
     assert(bsnx_delay_step(3, 3, 1) == 4 && bsnx_delay_step(3, 3, -1) == 6 && bsnx_delay_step(6, 3, 1) == 3);
     assert(bsnx_delay_step(0, 0, 1) == 3 && bsnx_delay_step(3, 0, -1) == 0 && bsnx_delay_step(6, 0, 1) == 0);
     assert(bsnx_delay_step(6, 10, 1) == 10 && bsnx_delay_step(10, 10, 1) == 3 && bsnx_delay_step(10, 10, -1) == 6);

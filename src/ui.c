@@ -151,6 +151,7 @@ static const char *delay_help(const ui_state *s) {
     if (s->hk.state == BSNX_HK_NO_CONFIG) return "hekate_ipl.ini has no [config]\nsection.";
     if (s->hk.state != BSNX_HK_OK)        return "hekate_ipl.ini cannot be read.";
     if (!s->hk.autoboot)          return "Auto Boot is off in hekate, so the\ndelay does nothing yet.";
+    if (s->delay == 0)            return "No boot logo. Hold VOL- from power\non to open the hekate menu.";
     if (s->delay < BSNX_DELAY_MIN) return "Too short to see the logo and react.\nPick 3 sec or more.";
     if (s->hk.autoboot_list)      return "A bootwait= line in bootloader/ini\nwould override this delay.";
     return "hekate waits this long on boot.\nVOL- meanwhile opens its menu.";
@@ -225,10 +226,21 @@ static void ami_option(uint32_t *fb, int y, const char *label, const char *value
     ami_field(fb, y, label, buf, selected ? WHITE_ : BLUE);
 }
 
-static void ami_popup(uint32_t *fb, const char *q) {
+/* Restore has a third answer, if hekate_ipl.ini can be changed */
+static int offers_no_delay(const ui_state *s) { return s->ask_restore && s->hk.state == BSNX_HK_OK; }
+
+#define ANSWER_NO_DELAY "Y: Yes, no delay, no logo"
+
+static void ami_popup(uint32_t *fb, const char *q, int no_delay) {
     rect(fb, 320, 256, 640, 192, BLUE);
     frame(fb, 328, 264, 624, 176);
     centered(fb, 288, q, WHITE_);
+    if (no_delay) {
+        centered(fb, 328, "A: Yes", WHITE_);
+        centered(fb, 360, ANSWER_NO_DELAY, WHITE_);
+        centered(fb, 392, "B: No", WHITE_);
+        return;
+    }
     rect(fb, 432, 368, 160, 32, GRAY);
     text(fb, 448, 368, "A: Yes", BLUE, 8);
     text(fb, 720, 368, "B: No", WHITE_, 8);
@@ -315,7 +327,7 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
     else if (s->status) text(fb, 704, 632, s->status, BLUE, 35);
 
     const char *q = question(s, buf, sizeof buf);
-    if (q) ami_popup(fb, q);
+    if (q) ami_popup(fb, q, offers_no_delay(s));
 }
 
 void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *scratch) {
@@ -400,7 +412,14 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
     for (char *p = help; *p; p++) if (*p == '\n') *p = ' ';
     centered(fb, 636, help, WHITE_);              /* item help at the bottom, as Award does */
     const char *q = question(s, buf, sizeof buf);
-    if (q) {
+    if (q && offers_no_delay(s)) {
+        rect(fb, 384, 272, 512, 176, RED);
+        frame(fb, 392, 280, 496, 160);
+        centered(fb, 296, q, WHITE_);
+        centered(fb, 336, "A: Yes", YELLOW);
+        centered(fb, 368, ANSWER_NO_DELAY, YELLOW);
+        centered(fb, 400, "B: No", YELLOW);
+    } else if (q) {
         rect(fb, 384, 288, 512, 128, RED);
         frame(fb, 392, 296, 496, 112);
         centered(fb, 320, q, WHITE_);

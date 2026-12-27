@@ -2,6 +2,12 @@
 
 [Русский](CHANGELOG.ru.md)
 
+## 1.8.0
+
+- **Restore Old Logo** has a second answer: **Y** also turns the boot delay off (`bootwait=0`). hekate then boots at once without any boot logo; hold **VOL-** from power on for its menu.
+- Update check and download are written to `sd:/config/BGH/update.log`, to see what went wrong.
+- The update waits up to 30 seconds for a connection (was 15).
+
 ## 1.7.0
 
 - New **Check for Update** item: updates the app from GitHub Releases (SHA-256 checked).

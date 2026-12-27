@@ -203,7 +203,7 @@ static int memo_write(const char *memo, int before, int set) {
 int bsnx_hekate_set_delay(const char *path, const char *memo, int seconds) {
     bsnx_hekate h;
     int before = 0, set = 0;
-    if (seconds < BSNX_DELAY_MIN || seconds > BSNX_DELAY_MAX) return -1;
+    if (seconds && (seconds < BSNX_DELAY_MIN || seconds > BSNX_DELAY_MAX)) return -1;   /* 0 = no delay */
     bsnx_hekate_read(path, &h);
     if (h.state != BSNX_HK_OK) return -1;
     if (h.delay == seconds) return write_delay(path, seconds);
