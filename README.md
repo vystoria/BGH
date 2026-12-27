@@ -73,7 +73,7 @@ Without the delay the logo only flashes.
 
 The **Boot delay** row is hekate’s **Boot time delay**, so you don’t have to open hekate’s options to change it. It works in both layouts.
 
-- Values: 3 to 6 seconds. At least 3, so you have time to see the logo and to press **VOL-** for the hekate menu.
+- Values: 3 to 6 seconds. At least 3, so you have time to see the logo and to press **VOL-** for the hekate menu. No delay at all is offered only by [Restore Old Logo](#restore-the-old-logo).
 - `sd:/bootloader/hekate_ipl.ini` is changed only if you changed this row and saved. Only the `bootwait` lines are touched; the previous file is saved next to it as `hekate_ipl.ini.bgh.bak`.
 - If the Auto Boot entry has its own `bootwait`, hekate uses that one, so the app changes it too. Entries in `bootloader/ini/` are not edited.
 - Auto Boot itself is never changed. While it is off, the delay does nothing.
@@ -153,13 +153,15 @@ Choose **Restore Old Logo** in the menu, press **A** and confirm with **A**. The
 - puts back the newest boot logo that BGH had replaced. If there was none, it removes its own picture;
 - writes back the boot delay you had before BGH changed it.
 
+Press **Y** instead of **A** to do the same but turn the boot delay off (`bootwait=0`). hekate then boots at once and shows no boot logo at all, neither yours nor its own; hold **VOL-** from power on to open its menu. **Restore Old Logo** with **A** brings the old delay back.
+
 A logo or a delay that you changed yourself afterwards is left alone. Your settings stay in `config.ini`, so you can come back any time.
 
 By hand, with the SD card in a PC: delete `sd:/atmosphere/contents/4200000000B007AE/`, then in `sd:/bootloader/` delete `bootlogo.bmp` and rename the `bootlogo.bmp.bak` with the highest number to `bootlogo.bmp`.
 
 ## Updating
 
-Choose **Check for Update** and press **A**. If there is a newer release, the app asks, downloads `BGH.nro`, checks its SHA-256, replaces itself and starts the new version. Settings are kept. Needs internet; nothing is checked unless you ask. If it fails, the old version stays: download the release by hand.
+Choose **Check for Update** and press **A**. If there is a newer release, the app asks, downloads `BGH.nro`, checks its SHA-256, replaces itself and starts the new version. Settings are kept. Needs internet; nothing is checked unless you ask. If it fails, the old version stays: download the release by hand. The last check and download are written to `sd:/config/BGH/update.log`.
 
 ## FAQ
 

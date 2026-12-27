@@ -4,7 +4,7 @@
 #pragma once
 
 #define BSNX_HEKATE_INI "sdmc:/bootloader/hekate_ipl.ini"
-#define BSNX_DELAY_MIN  3    /* the app never writes less: time to see the logo and press VOL- */
+#define BSNX_DELAY_MIN  3    /* shortest delay of the menu row: time to see the logo and press VOL- */
 #define BSNX_DELAY_MAX  6    /* the app never writes more, the same limit as hekate's own menu */
 #define HEKATE_WAIT_MAX 20   /* hekate turns anything above this back into 3 */
 
@@ -18,7 +18,7 @@ typedef struct {
 } bsnx_hekate;
 
 void bsnx_hekate_read(const char *path, bsnx_hekate *h);
-/* Sets the delay (BSNX_DELAY_MIN..MAX) in [config], and in the auto boot entry if that has its own
+/* Sets the delay (BSNX_DELAY_MIN..MAX, or 0 = no delay and no boot logo, asked for by Restore) in [config], and in the auto boot entry if that has its own
  * bootwait (it would win). Every other byte is kept. The previous file is saved as <path>.bgh.bak,
  * and the delay it had is noted in the file 'memo' for the undo below. Returns 0 on success. */
 int  bsnx_hekate_set_delay(const char *path, const char *memo, int seconds);

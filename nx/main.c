@@ -470,9 +470,22 @@ static void module_remove(void) {
     rmdir(MODULE_DIR);
 }
 
-/* Takes BGH off the boot screen: module, picture and boot delay. Returns 0 on success, -1 on error.
+/* Restore with Y: hekate boots at once. Fills the second line of the message; returns -1 on failure. */
+static int drop_delay(ui_state *ui, char *line, size_t n) {
+    if (bsnx_hekate_set_delay(BSNX_HEKATE_INI, DELAY_MEMO, 0)) {
+        snprintf(line, n, "Could not turn off the boot delay.");
+        return -1;
+    }
+    load_hekate(ui);
+    snprintf(line, n, ui->hk.autoboot_list ? "Delay is off, bootloader/ini may differ."
+                                           : "No delay, no logo. Hold VOL- for hekate.");
+    return 0;
+}
+
+/* Takes BGH off the boot screen: module, picture and boot delay (no_delay: removes the delay instead of
+ * bringing the old one back). Returns 0 on success, -1 on error.
  * msg gets two lines: what happened to the picture and to the delay. */
-static int restore(bsnx_info *info, ui_state *ui, const char *out, char *msg, size_t msz) {
+static int restore(bsnx_info *info, ui_state *ui, const char *out, int no_delay, char *msg, size_t msz) {
     /* the module goes first: left in place it would bring our picture back on the next boot */
     module_remove();
     if (bsnx_file_exists(MODULE_FLAG)) {
@@ -495,10 +508,14 @@ static int restore(bsnx_info *info, ui_state *ui, const char *out, char *msg, si
     }
 
     char delay[64];
-    int seconds = 0, rc = bsnx_hekate_restore_delay(BSNX_HEKATE_INI, DELAY_MEMO, &seconds);
-    if (rc > 0)      snprintf(delay, sizeof delay, "Boot delay is %d sec again.", seconds);
-    else if (rc < 0) { snprintf(delay, sizeof delay, "Could not restore the boot delay."); failed = 1; }
-    else             snprintf(delay, sizeof delay, "Boot delay left as it is.");
+    if (no_delay) {
+        if (drop_delay(ui, delay, sizeof delay)) failed = 1;
+    } else {
+        int seconds = 0, rc = bsnx_hekate_restore_delay(BSNX_HEKATE_INI, DELAY_MEMO, &seconds);
+        if (rc > 0)      snprintf(delay, sizeof delay, "Boot delay is %d sec again.", seconds);
+        else if (rc < 0) { snprintf(delay, sizeof delay, "Could not restore the boot delay."); failed = 1; }
+        else             snprintf(delay, sizeof delay, "Boot delay left as it is.");
+    }
     load_hekate(ui);
 
     snprintf(msg, msz, "%s\n%s", picture, delay);
@@ -593,14 +610,15 @@ int main(int argc, char **argv) {
         }
         padUpdate(&pad);
         u64 down = padGetButtonsDown(&pad) & WATCH_BTNS;
-        int do_save = 0, do_restore = 0, do_check = 0, do_update = 0;
+        int do_save = 0, do_restore = 0, no_delay = 0, do_check = 0, do_update = 0;
         if (down) redraw = 1;
         if (full)              { if (down & (HidNpadButton_B | HidNpadButton_X)) full = 0; }
         else if (ui.info_page) { if (down & (HidNpadButton_B | HidNpadButton_Y)) ui.info_page = 0; }
         else if (ui.ask_exit)  { if (down & HidNpadButton_A) break; if (down & HidNpadButton_B) ui.ask_exit = 0; }
         else if (ui.ask_restore) {
-            if (down & HidNpadButton_A) do_restore = 1;
-            if (down & (HidNpadButton_A | HidNpadButton_B)) ui.ask_restore = 0;
+            no_delay = (down & HidNpadButton_Y) && !(down & (HidNpadButton_A | HidNpadButton_B)) && ui.hk.state == BSNX_HK_OK;
+            do_restore = (down & HidNpadButton_A) || no_delay;
+            if (do_restore || (down & HidNpadButton_B)) ui.ask_restore = 0;
         }
         else if (ui.ask_update) {
             if (down & HidNpadButton_A) do_update = 1;
@@ -636,7 +654,7 @@ int main(int argc, char **argv) {
             }
             if (do_restore) {
                 appletLockExit();
-                restore(&info, &ui, out, status, sizeof status);   /* unsaved picture settings stay unsaved */
+                restore(&info, &ui, out, no_delay, status, sizeof status);   /* unsaved picture settings stay unsaved */
                 appletUnlockExit();
                 ui.info_page = 1;                                 /* show what was done */
             }
