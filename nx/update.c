@@ -15,6 +15,11 @@
 #endif
 #define NRO_MAX (8 * 1024 * 1024)
 
+#define UPDATE_LOG BSNX_APP_DIR "/update.log"     /* what curl saw during the last check and download */
+
+static FILE *g_log;
+static u64 g_log_start;
+
 typedef struct { unsigned char *data; size_t len, cap; } blob;
 
 static size_t collect(char *p, size_t size, size_t n, void *user) {
@@ -26,9 +31,27 @@ static size_t collect(char *p, size_t size, size_t n, void *user) {
     return c;
 }
 
-static int net_start(char *msg, size_t msz) {
+/* curl's own notes and the headers, with the time since the start; the data itself is left out */
+static int trace(CURL *c, curl_infotype type, char *data, size_t size, void *user) {
+    (void)c; (void)user;
+    const char *mark = type == CURLINFO_TEXT ? "*" : type == CURLINFO_HEADER_IN ? "<"
+                     : type == CURLINFO_HEADER_OUT ? ">" : NULL;
+    if (!mark || !g_log) return 0;
+    unsigned ms = (unsigned)(armTicksToNs(armGetSystemTick() - g_log_start) / 1000000u);
+    fprintf(g_log, "%6u ms %s %.*s", ms, mark, (int)size, data);
+    if (!size || data[size - 1] != '\n') fputc('\n', g_log);
+    fflush(g_log);
+    return 0;
+}
+
+static int net_start(const char *mode, char *msg, size_t msz) {
     if (R_SUCCEEDED(socketInitializeDefault())) {
-        if (!curl_global_init(CURL_GLOBAL_DEFAULT)) return 0;
+        if (!curl_global_init(CURL_GLOBAL_DEFAULT)) {
+            g_log = fopen(UPDATE_LOG, mode);
+            g_log_start = armGetSystemTick();
+            if (g_log) fprintf(g_log, "BGH %s, %s\n", BSNX_VERSION, curl_version());
+            return 0;
+        }
         socketExit();
     }
     snprintf(msg, msz, "Network is not available.");
@@ -36,6 +59,8 @@ static int net_start(char *msg, size_t msz) {
 }
 
 static void net_stop(void) {
+    if (g_log) fclose(g_log);
+    g_log = NULL;
     curl_global_cleanup();
     socketExit();
 }
@@ -49,19 +74,21 @@ static CURL *request(const char *url, char *err) {
     curl_easy_setopt(c, CURLOPT_USERAGENT, "BGH/" BSNX_VERSION);
     curl_easy_setopt(c, CURLOPT_PROTOCOLS, (long)(BSNX_PROTOCOLS));
     curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS, (long)(BSNX_PROTOCOLS));
-    curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 15L);
+    curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 30L);
     curl_easy_setopt(c, CURLOPT_TIMEOUT, 120L);
     curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 100L);   /* stalled: under 100 B/s for 30 s */
     curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 30L);
     curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L);
     curl_easy_setopt(c, CURLOPT_ERRORBUFFER, err);
+    curl_easy_setopt(c, CURLOPT_DEBUGFUNCTION, trace);
+    curl_easy_setopt(c, CURLOPT_VERBOSE, 1L);
     return c;
 }
 
 int bsnx_update_check(char *version, size_t vn, char *msg, size_t msz) {
     char err[CURL_ERROR_SIZE];
     int rc = -1;
-    if (net_start(msg, msz)) return -1;
+    if (net_start("w", msg, msz)) return -1;
     /* the redirect of /latest carries the tag, so no API and no JSON */
     CURL *c = request(BSNX_RELEASES "/latest", err);
     if (c) {
@@ -121,7 +148,7 @@ int bsnx_update_install(const char *version, const char *self, char *msg, size_t
     blob nro = { (unsigned char *)malloc(NRO_MAX), 0, NRO_MAX };
     int rc = -1;
     if (!nro.data) { snprintf(msg, msz, "Not enough memory to update."); return -1; }
-    if (net_start(msg, msz)) { free(nro.data); return -1; }
+    if (net_start("a", msg, msz)) { free(nro.data); return -1; }
     int failed = fetch(version, "BGH.nro.sha256", &sum, msg, msz) || fetch(version, "BGH.nro", &nro, msg, msz);
     net_stop();
     if (!failed) {
