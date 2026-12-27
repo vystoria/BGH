@@ -6,6 +6,8 @@ int  bsnx_file_exists(const char *path);
 /* 1 if the file is a picture written by bsnx_write_bootlogo_bmp(), so it is not an original to back up. */
 int  bsnx_is_own_bmp(const char *path);
 int  bsnx_same_file(const char *a, const char *b);
+/* Puts <path>.bgh.old back if a replace was cut off between its two renames. */
+void bsnx_recover(const char *path);
 /* Moves tmp over dst; the old dst survives if anything fails. Returns 0 on success. */
 int  bsnx_replace_file(const char *tmp, const char *dst);
 /* Copy to <dst>.tmp, then bsnx_replace_file(). Returns 0 on success. */

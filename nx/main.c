@@ -6,11 +6,13 @@
  * It can also set hekate's Boot time delay (src/hekate.c).
  * With holidays on it also prepares the holiday pictures and installs the small background module
  * (sysmodule/) that swaps them in by date.
+ * On request it also updates itself from GitHub Releases (nx/update.c).
  */
 #include <switch.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -19,6 +21,7 @@
 #include "render.h"
 #include "config.h"
 #include "ui.h"
+#include "update.h"
 
 #define MODULE_ID     "4200000000B007AE"                 /* must match sysmodule/config.json */
 #define MODULE_DIR    "sdmc:/atmosphere/contents/" MODULE_ID
@@ -26,7 +29,7 @@
 #define MODULE_FLAG   MODULE_DIR "/flags/boot2.flag"
 #define MODULE_LOG    BSNX_APP_DIR "/module.log"
 #define DELAY_MEMO    BSNX_APP_DIR "/boot_delay.txt"   /* what Restore brings the delay back to */
-#define NEWYEAR_AHEAD 5                                  /* New Year pictures prepared in advance */
+#define NEWYEAR_AHEAD 2                                  /* New Year pictures: this season and the next */
 
 static uint32_t g_fb[BSNX_W * BSNX_H];        /* picture being written / screen */
 static uint32_t g_scratch[BSNX_W * BSNX_H];   /* preview source */
@@ -294,6 +297,7 @@ static int write_picture(const bsnx_info *info, const char *path, int on_screen,
         return -1;
     }
     bsnx_render(info, g_fb);
+    if (bsnx_bootlogo_matches(path, g_fb)) return 0;   /* spare the SD card */
     mkdir_parents(path);
     FILE *f = fopen(tmp, "wb");
     if (!f) { snprintf(msg, msz, "cannot create %s (does the folder exist?)", tmp); return -1; }
@@ -308,6 +312,7 @@ static int write_picture(const bsnx_info *info, const char *path, int on_screen,
 
 /* Copies the already-rendered picture at src to out, keeping any foreign boot logo as .bak first. */
 static int install_picture(const char *src, const char *out, char *msg, size_t msz) {
+    if (bsnx_same_file(src, out)) return 0;
     mkdir_parents(out);
     if (bsnx_keep_foreign(out)) { snprintf(msg, msz, "could not back up the old file"); return -1; }
     if (bsnx_copy_file(src, out)) { snprintf(msg, msz, "could not copy picture to %s", out); return -1; }
@@ -361,11 +366,13 @@ static int apply(const bsnx_info *base, const char *out, char *msg, size_t msz) 
         remove(MODULE_FLAG);
         remove(MODULE_LOG);   /* clear stale log so re-enabling truthfully says "reboot to start" */
         if (write_picture(&pic, out, 1, msg, msz)) return -1;
-        snprintf(msg, msz, "OK -> %s", out);
+        hol_prune_pictures(BSNX_AUTO_DIR, 0, 0);
+        snprintf(msg, msz, "Saved.");
         return 0;
     }
 
     char path[300], active[300];
+    if (dated) hol_prune_pictures(BSNX_AUTO_DIR, hol_newyear_year(year, month), NEWYEAR_AHEAD);
     if (pic.monitor >= BSNX_MONITOR_HALLOWEEN) pic.monitor = BSNX_MONITOR_VGA;  /* switching by date: the everyday picture is not a holiday one */
     bsnx_info p = pic;
     hol_picture_path(path, sizeof path, BSNX_AUTO_DIR, HOL_NONE, 0);
@@ -399,7 +406,8 @@ static int apply(const bsnx_info *base, const char *out, char *msg, size_t msz) 
         snprintf(msg, msz, "Saved, but the clock is not set.\nNew Year pictures were skipped. Reboot once to start the holiday module.");
         return 1;
     }
-    snprintf(msg, msz, "OK -> %s\nHoliday module installed. Reboot once to start it.", out);
+    /* no log yet: the module has not run since it was switched on */
+    snprintf(msg, msz, bsnx_file_exists(MODULE_LOG) ? "Saved." : "Saved. Reboot to start module.");
     return 0;
 }
 
@@ -445,12 +453,11 @@ static int save(const bsnx_info *info, ui_state *ui, const char *out, char *msg,
     /* hekate's file is touched only if the delay was changed here */
     if (ui->hk.state == BSNX_HK_OK && ui->delay != ui->hk.delay) {
         if (bsnx_hekate_set_delay(BSNX_HEKATE_INI, DELAY_MEMO, ui->delay)) {
-            snprintf(msg, msz, "Picture saved, but the boot delay was not.\nCheck sd:/bootloader/hekate_ipl.ini");
+            snprintf(msg, msz, "Saved, but boot delay was not.\nCheck sd:/bootloader/hekate_ipl.ini");
             return -1;
         }
         load_hekate(ui);
     }
-    if (rc == 0) snprintf(msg, msz, "Saved.");
     return rc;
 }
 
@@ -469,10 +476,11 @@ static int restore(bsnx_info *info, ui_state *ui, const char *out, char *msg, si
     /* the module goes first: left in place it would bring our picture back on the next boot */
     module_remove();
     if (bsnx_file_exists(MODULE_FLAG)) {
-        snprintf(msg, msz, "Could not remove the holiday module.\nNothing else was changed.");
+        snprintf(msg, msz, "Could not remove holiday module.\nNothing else was changed.");
         return -1;
     }
     int failed = 0;
+    hol_prune_pictures(BSNX_AUTO_DIR, 0, 0);
     info->holidays.enabled = 0;
     bsnx_config_kv off = { "holidays", "off" };
     if (bsnx_file_exists(BSNX_CONFIG_PATH) && bsnx_config_set_many(BSNX_CONFIG_PATH, &off, 1)) failed = 1;
@@ -480,8 +488,8 @@ static int restore(bsnx_info *info, ui_state *ui, const char *out, char *msg, si
     const char *picture;
     switch (bsnx_restore_picture(out)) {
         case BSNX_RESTORE_OLD:     picture = "Your old boot logo is back."; break;
-        case BSNX_RESTORE_REMOVED: picture = "BGH logo removed. There was no older one."; break;
-        case BSNX_RESTORE_FOREIGN: picture = "This boot logo is not from BGH, left as it is."; break;
+        case BSNX_RESTORE_REMOVED: picture = "BGH logo removed, no older one."; break;
+        case BSNX_RESTORE_FOREIGN: picture = "Boot logo is not BGH's, kept."; break;
         case BSNX_RESTORE_NOTHING: picture = "There was no BGH logo to remove."; break;
         default:                   picture = "Could not restore the boot logo."; failed = 1; break;
     }
@@ -519,8 +527,26 @@ static void present(Framebuffer *fb, const uint32_t *src) {
     framebufferEnd(fb);
 }
 
+/* where this .nro is, for the update; NULL if it was not started from the SD card */
+static const char *own_path(int argc, char **argv) {
+    if (argc < 1 || !argv[0]) return NULL;
+    size_t n = strlen(argv[0]);
+    if (n < 10 || strncmp(argv[0], "sdmc:/", 6) || strcasecmp(argv[0] + n - 4, ".nro")) return NULL;
+    return argv[0];
+}
+
+/* shows a status line before something that blocks */
+static void busy(Framebuffer *fb, const bsnx_info *info, ui_state *ui, char *status, size_t n, const char *what) {
+    snprintf(status, n, "%s", what);
+    int dirty = ui->dirty;
+    ui->dirty = 0;                        /* the status is hidden while there are unsaved changes */
+    ui_draw(info, ui, g_fb, g_scratch);
+    ui->dirty = dirty;
+    present(fb, g_fb);
+}
+
 int main(int argc, char **argv) {
-    (void)argc; (void)argv;
+    const char *self = own_path(argc, argv);
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     PadState pad;
     padInitializeDefault(&pad);
@@ -532,6 +558,7 @@ int main(int argc, char **argv) {
     probe_system(&info, report, sizeof report);
 
     migrate_config();
+    bsnx_recover(BSNX_CONFIG_PATH);       /* before a default one would take its place */
     if (!bsnx_file_exists(BSNX_CONFIG_PATH) && write_default_config())
         snprintf(status, sizeof status, "could not create config.ini");
     FILE *cf = fopen(BSNX_CONFIG_PATH, "r");
@@ -549,14 +576,16 @@ int main(int argc, char **argv) {
 
     ui_state ui = {0};
     ui.report = report; ui.log = log; ui.status = status;
-    bsnx_hekate_recover(BSNX_HEKATE_INI);
+    bsnx_recover(out);
+    bsnx_recover(BSNX_HEKATE_INI);
     load_hekate(&ui);
     int redraw = 1, full = 0, present_left = 2;
     AppletFocusState last_focus = appletGetFocusState();
     const u64 WATCH_BTNS = HidNpadButton_A | HidNpadButton_B | HidNpadButton_X | HidNpadButton_Y |
                            HidNpadButton_Plus | HidNpadButton_AnyUp | HidNpadButton_AnyDown |
                            HidNpadButton_AnyLeft | HidNpadButton_AnyRight;
-    while (appletMainLoop()) {
+    int quit = 0;
+    while (!quit && appletMainLoop()) {
         AppletFocusState focus = appletGetFocusState();
         if (focus != last_focus) {
             last_focus = focus;
@@ -564,7 +593,7 @@ int main(int argc, char **argv) {
         }
         padUpdate(&pad);
         u64 down = padGetButtonsDown(&pad) & WATCH_BTNS;
-        int do_save = 0, do_restore = 0;
+        int do_save = 0, do_restore = 0, do_check = 0, do_update = 0;
         if (down) redraw = 1;
         if (full)              { if (down & (HidNpadButton_B | HidNpadButton_X)) full = 0; }
         else if (ui.info_page) { if (down & (HidNpadButton_B | HidNpadButton_Y)) ui.info_page = 0; }
@@ -573,41 +602,70 @@ int main(int argc, char **argv) {
             if (down & HidNpadButton_A) do_restore = 1;
             if (down & (HidNpadButton_A | HidNpadButton_B)) ui.ask_restore = 0;
         }
+        else if (ui.ask_update) {
+            if (down & HidNpadButton_A) do_update = 1;
+            if (down & (HidNpadButton_A | HidNpadButton_B)) ui.ask_update = 0;
+        }
         else {
             /* the same controls in both layouts */
             int step = (down & HidNpadButton_AnyRight) ? 1 : (down & HidNpadButton_AnyLeft) ? -1 : 0;
             int move = (down & HidNpadButton_AnyDown) ? 1 : (down & HidNpadButton_AnyUp) ? -1 : 0;
             ui_change(&info, &ui, step, move);
             if (down & HidNpadButton_A) {
-                if (ui.row == UI_RESTORE) ui.ask_restore = 1;   /* asks first, saves nothing */
-                else do_save = 1;
+                int act = ui_press_a(&info, &ui);
+                if (act == UI_ACT_SAVE)    do_save = 1;
+                if (act == UI_ACT_RESTORE) ui.ask_restore = 1;   /* asks first, saves nothing */
+                if (act == UI_ACT_UPDATE)  do_check = 1;
             }
             if (down & HidNpadButton_X) full = 1;
             if (down & HidNpadButton_Y) ui.info_page = 1;
             if (down & HidNpadButton_Plus) { if (!ui.dirty) break; ui.ask_exit = 1; }
+            if (down & HidNpadButton_B) ui.ask_exit = 1;     /* B always asks: easy to hit by mistake */
         }
 
         if (redraw) {
             if (!today(&ui.year, &ui.month, &ui.day)) ui.year = 0;
             if (do_save) {
                 ui.dirty = 0;
-                snprintf(status, sizeof status, "Saving...");
-                ui_draw(&info, &ui, g_fb, g_scratch);
-                present(&fb, g_fb);
+                busy(&fb, &info, &ui, status, sizeof status, "Saving...");
+                appletLockExit();                  /* HOME -> close waits for the writes */
                 int rc = save(&info, &ui, out, status, sizeof status); /* reuses g_fb, redrawn below */
+                appletUnlockExit();
                 if (rc < 0) { ui.info_page = 1; ui.dirty = 1; }   /* error: keep unsaved state */
                 else if (rc > 0) { ui.info_page = 1; }            /* warning: saved, show full details */
             }
             if (do_restore) {
-                if (!restore(&info, &ui, out, status, sizeof status)) ui.dirty = 0;
+                appletLockExit();
+                restore(&info, &ui, out, status, sizeof status);   /* unsaved picture settings stay unsaved */
+                appletUnlockExit();
                 ui.info_page = 1;                                 /* show what was done */
             }
+            if (do_check) {
+                if (ui.dirty) {                 /* the main screen hides the status while unsaved */
+                    snprintf(status, sizeof status, "Save your settings first, then check for an update.");
+                    ui.info_page = 1;
+                }
+                else if (!self) snprintf(status, sizeof status, "Start BGH from hbmenu to update.");
+                else {
+                    busy(&fb, &info, &ui, status, sizeof status, "Checking for update...");
+                    int rc = bsnx_update_check(ui.new_version, sizeof ui.new_version, status, sizeof status);
+                    if (rc > 0) ui.ask_update = 1;
+                    else if (rc < 0) ui.info_page = 1;
+                    padUpdate(&pad);      /* a button pressed while waiting must not answer the popup */
+                }
+            }
+            if (do_update) {
+                busy(&fb, &info, &ui, status, sizeof status, "Downloading update...");
+                int rc = bsnx_update_install(ui.new_version, self, status, sizeof status);
+                char args[320];
+                snprintf(args, sizeof args, "\"%s\"", self);
+                if (rc) ui.info_page = 1;
+                else if (envHasNextLoad() && R_SUCCEEDED(envSetNextLoad(self, args))) quit = 1;   /* start the new one */
+                else snprintf(status, sizeof status, "Updated. Start BGH again.");
+            }
             ui.module = module_state();
-            if (full) {
-                bsnx_info pic;
-                ui_preview_info(&info, &ui, &pic);
-                bsnx_render(&pic, g_fb);
-            } else ui_draw(&info, &ui, g_fb, g_scratch);
+            if (full) ui_draw_full(&info, &ui, g_fb);
+            else ui_draw(&info, &ui, g_fb, g_scratch);
             redraw = 0;
             present_left = 2;                                      /* update both swapchain buffers */
         }

@@ -495,9 +495,9 @@ static void put32(uint8_t *p, uint32_t v) {
     p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
 }
 
-int bsnx_write_bootlogo_bmp(FILE *f, const uint32_t *fb) {
+/* Produces the file piece by piece; a non-zero result from sink stops it. */
+static int bmp_emit(const uint32_t *fb, int (*sink)(FILE *, const uint8_t *, size_t), FILE *f) {
     enum { OW = BSNX_H, OH = BSNX_W, STRIP = 16 };  /* rotated: 720 wide, 1280 tall; 16-row cache strip */
-    if (!f || !fb) return -1;
     uint8_t hdr[54] = {0};
     uint32_t pix = (uint32_t)OW * OH * 4;
     hdr[0] = 'B'; hdr[1] = 'M';
@@ -511,7 +511,7 @@ int bsnx_write_bootlogo_bmp(FILE *f, const uint32_t *fb) {
     put16(hdr + 28, 32);
     put32(hdr + 34, pix);
     put32(hdr + 38, 2835); put32(hdr + 42, 2835);
-    if (fwrite(hdr, 1, sizeof hdr, f) != sizeof hdr) return -1;
+    if (sink(f, hdr, sizeof hdr)) return -1;
 
     uint8_t row_fallback[OW * 4];
     uint8_t *strip = (uint8_t *)malloc((size_t)STRIP * OW * 4);
@@ -537,8 +537,34 @@ int bsnx_write_bootlogo_bmp(FILE *f, const uint32_t *fb) {
             }
         }
         size_t bytes = (size_t)rows * OW * 4;
-        if (fwrite(buf, 1, bytes, f) != bytes) { rc = -1; break; }
+        if (sink(f, buf, bytes)) { rc = -1; break; }
     }
     free(strip);
     return rc;
+}
+
+static int sink_write(FILE *f, const uint8_t *p, size_t n) { return fwrite(p, 1, n, f) != n; }
+
+static int sink_compare(FILE *f, const uint8_t *p, size_t n) {
+    uint8_t have[4096];
+    while (n) {
+        size_t c = n < sizeof have ? n : sizeof have;
+        if (fread(have, 1, c, f) != c || memcmp(have, p, c)) return 1;
+        p += c;
+        n -= c;
+    }
+    return 0;
+}
+
+int bsnx_write_bootlogo_bmp(FILE *f, const uint32_t *fb) {
+    return f && fb ? bmp_emit(fb, sink_write, f) : -1;
+}
+
+int bsnx_bootlogo_matches(const char *path, const uint32_t *fb) {
+    FILE *f = path && fb ? fopen(path, "rb") : NULL;
+    if (!f) return 0;
+    setvbuf(f, NULL, _IOFBF, 64 * 1024);
+    int same = !bmp_emit(fb, sink_compare, f) && fgetc(f) == EOF;
+    fclose(f);
+    return same;
 }

@@ -3,8 +3,13 @@ name: Build NRO
 on:
   push:
     branches: [main]
+    tags: ['v*']          # a tag also publishes a pre-release
   pull_request:
   workflow_dispatch:      # also lets you press "Run workflow" by hand
+    inputs:
+      app_version:
+        description: 'Override APP_VERSION (test build for trying the in-app update)'
+        required: false
 
 jobs:
   test:
@@ -13,9 +18,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: Run tests
         run: |
-          make -f Makefile.host config_test holiday_test bsnx_cli ui_check
+          make -f Makefile.host config_test holiday_test release_test bsnx_cli ui_check
           ./config_test
           ./holiday_test
+          ./release_test
           python3 -m pip install --break-system-packages pillow
           python3 test/holiday_compare.py
 
@@ -25,23 +31,55 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The devkitpro/devkita64 image already ships libnx; only install if missing.
-      - name: Make sure libnx is installed
+      # The devkitpro/devkita64 image already ships libnx and curl; only install if missing.
+      - name: Make sure libnx and curl are installed
         continue-on-error: true
         run: |
-          if [ ! -f "$DEVKITPRO/libnx/switch_rules" ]; then
-            dkp-pacman -Sy --noconfirm --needed switch-dev
+          if [ ! -f "$DEVKITPRO/libnx/switch_rules" ] || [ ! -f "$DEVKITPRO/portlibs/switch/include/curl/curl.h" ]; then
+            dkp-pacman -Sy --noconfirm --needed switch-dev switch-curl switch-zlib
           fi
 
       - name: Build
-        run: make
+        env:
+          OVERRIDE: ${{ inputs.app_version }}
+        run: make ${OVERRIDE:+APP_VERSION="$OVERRIDE"}
 
       - name: Put the file where it belongs on the SD card
         run: |
-          mkdir -p out/switch/BGH
+          mkdir -p out/switch/BGH out/config/sphaira/github
           cp BGH.nro out/switch/BGH/
+          cp packaging/bgh.json out/config/sphaira/github/
 
       - uses: actions/upload-artifact@v7
         with:
           name: BGH
           path: out
+
+  # Pushing a tag vX.Y.Z publishes a PRE-release: the in-app update does not offer it.
+  # After testing on a console: gh release edit vX.Y.Z --prerelease=false --latest
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches APP_VERSION
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^APP_VERSION[[:space:]]*:=[[:space:]]*//p' Makefile)"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: BGH
+          path: out
+
+      - name: Publish as pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp out/switch/BGH/BGH.nro .
+          sha256sum BGH.nro > BGH.nro.sha256
+          (cd out && zip -r ../BGH.zip switch config)
+          gh release create "$GITHUB_REF_NAME" BGH.nro BGH.nro.sha256 BGH.zip \
+            --prerelease --title "BGH ${GITHUB_REF_NAME#v}" --generate-notes

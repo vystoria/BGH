@@ -15,7 +15,7 @@ Turn your Nintendo Switch boot logo into an old-school BIOS screen with your con
 
 ## Two layouts
 
-Switch with the **Layout** row in the app. Both menus have the same controls: **Up/Down** select a row, **Left/Right** change it, **A** saves.
+Switch with the **Layout** row in the app. Both menus have the same controls: **Up/Down** select a row, **Left/Right** change it. **A** changes the value or runs the item; nothing is written until you choose **SAVE SETUP** (**Save and Apply** in AMI).
 
 | | Boot picture | App menu |
 |---|---|---|
@@ -47,6 +47,7 @@ See [CHANGELOG.md](CHANGELOG.md).
 ## Features
 
 - Runs on the console. No PC or website needed.
+- Updates itself from GitHub, only when you ask.
 - Two layouts: the classic Award-style BIOS and the AMI POST-style screen.
 - Halloween and New Year screens that can switch on by themselves (classic layout).
 - Eight screen styles with a full-screen preview.
@@ -62,9 +63,9 @@ You need a Switch that can already run hekate and homebrew.
 
 1. Download `BGH.nro` from the latest release.
 2. Copy it to `sd:/switch/BGH/`.
-3. Open it from hbmenu. **Up/Down** select a row, **Left/Right** change it, **A** saves, **X** opens the full-screen preview (**B** goes back), **Y** shows the console details, **+** exits. Run it from emuMMC if you want the emuMMC firmware version.
+3. Open it from hbmenu. **Up/Down** select a row, **Left/Right** change it, **A** selects, **X** opens the full-screen preview (**B** goes back), **Y** shows the console details, **+** or **B** exits. Run it from emuMMC if you want the emuMMC firmware version.
 4. In hekate, open **Options** and set **Auto Boot** to the entry you normally use.
-5. In BGH, choose **Boot delay** (3 seconds or more) and press **A**.
+5. In BGH, choose **Boot delay** (3 seconds or more) and save.
 
 Without the delay the logo only flashes.
 
@@ -73,29 +74,29 @@ Without the delay the logo only flashes.
 The **Boot delay** row is hekate’s **Boot time delay**, so you don’t have to open hekate’s options to change it. It works in both layouts.
 
 - Values: 3 to 6 seconds. At least 3, so you have time to see the logo and to press **VOL-** for the hekate menu.
-- `sd:/bootloader/hekate_ipl.ini` is changed only if you changed this row and pressed **A**. Only the `bootwait` lines are touched; the previous file is saved next to it as `hekate_ipl.ini.bgh.bak`.
+- `sd:/bootloader/hekate_ipl.ini` is changed only if you changed this row and saved. Only the `bootwait` lines are touched; the previous file is saved next to it as `hekate_ipl.ini.bgh.bak`.
 - If the Auto Boot entry has its own `bootwait`, hekate uses that one, so the app changes it too. Entries in `bootloader/ini/` are not edited.
 - Auto Boot itself is never changed. While it is off, the delay does nothing.
 
 ## Holidays
 
-Turn **Switch by date** on and press **A**. The app saves your everyday picture and the holiday pictures to `sd:/config/BGH/auto/` and installs a small Atmosphère background module. Reboot once to start it. Holiday switching belongs to the classic layout: while **Layout** is **AMI POST**, saving writes one AMI picture and removes the module flag (your holiday setting is kept in `config.ini` and works again when you switch back).
+Turn **Switch by date** on and save. The app saves your everyday picture and the holiday pictures to `sd:/config/BGH/auto/` and installs a small Atmosphère background module. Reboot once to start it. Holiday switching belongs to the classic layout: while **Layout** is **AMI POST**, saving writes one AMI picture and removes the module flag (your holiday setting is kept in `config.ini` and works again when you switch back).
 
 On every boot the module checks the console date and puts the matching picture in place, so you don’t need to open the app.
 
 - hekate shows the logo before the module runs, so a change is visible from the **next** boot.
 - It works when you boot into Atmosphère.
-- The pictures are made in advance. After a firmware or Atmosphère update, or after editing `config.ini`, open the app and press **A**. The date in the bottom line is the day the picture was made.
-- New Year pictures are prepared for five years ahead.
+- The pictures are made in advance. After a firmware or Atmosphère update, or after editing `config.ini`, open the app and save. The date in the bottom line is the day the picture was made.
+- New Year pictures are prepared for this season and the next one.
 - If you put your own `bootlogo.bmp` there by hand, the module leaves it alone.
 - The holiday art takes the place of the side logo, and long `line1`…`line4` are cut at about 38 characters.
 - What the module did last is written to `sd:/config/BGH/module.log`.
 
-To turn it off, set **Switch by date** to Disabled and press **A**. To remove the module completely, delete `sd:/atmosphere/contents/4200000000B007AE/`. If the console has trouble booting after installing it, delete that folder with the SD card in a PC.
+To turn it off, set **Switch by date** to Disabled and save. To remove the module completely, delete `sd:/atmosphere/contents/4200000000B007AE/`. If the console has trouble booting after installing it, delete that folder with the SD card in a PC.
 
 ## Settings
 
-The app creates `sd:/config/BGH/config.ini` on first start. After editing it, start the app again and press **A**.
+The app creates `sd:/config/BGH/config.ini` on first start. After editing it, start the app again and save.
 
 - Use Latin characters only.
 - Put comments on their own lines, starting with `#`.
@@ -155,6 +156,10 @@ Choose **Restore Old Logo** in the menu, press **A** and confirm with **A**. The
 A logo or a delay that you changed yourself afterwards is left alone. Your settings stay in `config.ini`, so you can come back any time.
 
 By hand, with the SD card in a PC: delete `sd:/atmosphere/contents/4200000000B007AE/`, then in `sd:/bootloader/` delete `bootlogo.bmp` and rename the `bootlogo.bmp.bak` with the highest number to `bootlogo.bmp`.
+
+## Updating
+
+Choose **Check for Update** and press **A**. If there is a newer release, the app asks, downloads `BGH.nro`, checks its SHA-256, replaces itself and starts the new version. Settings are kept. Needs internet; nothing is checked unless you ask. If it fails, the old version stays: download the release by hand.
 
 ## FAQ
 

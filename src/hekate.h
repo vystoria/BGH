@@ -25,7 +25,5 @@ int  bsnx_hekate_set_delay(const char *path, const char *memo, int seconds);
 /* Writes back the delay from before the app first changed it, unless it was changed elsewhere since.
  * Returns 1 = restored (*seconds is it), 0 = nothing to undo, -1 = failed. */
 int  bsnx_hekate_restore_delay(const char *path, const char *memo, int *seconds);
-/* Puts <path>.old back if a write was cut off between the two renames. */
-void bsnx_hekate_recover(const char *path);
 /* Next value for Left (-1) / Right (+1). 'original' stays in the cycle, so a change can be undone. */
 int  bsnx_delay_step(int delay, int original, int step);

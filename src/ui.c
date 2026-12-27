@@ -183,6 +183,30 @@ void ui_change(bsnx_info *info, ui_state *s, int step, int move) {
     s->dirty = 1;
 }
 
+int ui_press_a(bsnx_info *info, ui_state *s) {
+    if (s->row == UI_SAVE)    return UI_ACT_SAVE;
+    if (s->row == UI_RESTORE) return UI_ACT_RESTORE;
+    if (s->row == UI_UPDATE)  return UI_ACT_UPDATE;
+    ui_change(info, s, 1, 0);        /* nothing is written until SAVE */
+    return UI_ACT_NONE;
+}
+
+void ui_draw_full(const bsnx_info *info, const ui_state *s, uint32_t *fb) {
+    bsnx_info pic;
+    ui_preview_info(info, s, &pic);
+    bsnx_render(&pic, fb);
+    rect(fb, BSNX_W - 144, BSNX_H - 40, 128, 32, GRAY);
+    text(fb, BSNX_W - 136, BSNX_H - 40, "B: Back", BLACK_, 7);
+}
+
+/* the open yes/no question, or NULL */
+static const char *question(const ui_state *s, char *buf, size_t n) {
+    if (s->ask_restore) return "Remove BGH boot logo?";
+    if (s->ask_update) { snprintf(buf, n, "Update to %s?", s->new_version); return buf; }
+    if (s->ask_exit)    return s->dirty ? "Quit without saving?" : "Quit BGH?";
+    return NULL;
+}
+
 /* ---------- AMI layout: AMIBIOS8 "BIOS SETUP UTILITY" style menu ---------- */
 static void centered(uint32_t *fb, int y, const char *s, uint32_t c) {
     int x = (BSNX_W - (int)strlen(s) * 16) / 2;
@@ -201,10 +225,10 @@ static void ami_option(uint32_t *fb, int y, const char *label, const char *value
     ami_field(fb, y, label, buf, selected ? WHITE_ : BLUE);
 }
 
-static void ami_popup(uint32_t *fb, const char *question) {
+static void ami_popup(uint32_t *fb, const char *q) {
     rect(fb, 320, 256, 640, 192, BLUE);
     frame(fb, 328, 264, 624, 176);
-    centered(fb, 288, question, WHITE_);
+    centered(fb, 288, q, WHITE_);
     rect(fb, 432, 368, 160, 32, GRAY);
     text(fb, 448, 368, "A: Yes", BLUE, 8);
     text(fb, 720, 368, "B: No", WHITE_, 8);
@@ -241,6 +265,7 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
     else if (s->row == UI_HINT)  help = "Show the \"Hold ... to enter\"\nline on the boot picture.";
     else if (s->row == UI_DELAY) help = delay_help(s);
     else if (s->row == UI_RESTORE) help = "Remove BGH picture and module,\nbring back old logo and delay.";
+    else if (s->row == UI_UPDATE) help = "Look for a newer BGH on GitHub\nand install it.";
 
     text(fb, 32, 80, "Boot Settings", BLACK_, 30);
     ami_option(fb, 112, "Layout", "AMI POST", s->row == UI_LAYOUT);
@@ -255,20 +280,22 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
     text(fb, 32, 272, "> Save and Apply", s->row == UI_SAVE ? WHITE_ : BLUE, 30);
     text(fb, 32, 304, "> Restore Old Logo", s->row == UI_RESTORE ? WHITE_ : BLUE, 30);
 
-    rect(fb, 32, 340, 624, 2, BLUE);              /* system information below */
-    ami_field(fb, 344, "Firmware Version", info->firmware, BLACK_);
+    text(fb, 32, 336, "> Check for Update", s->row == UI_UPDATE ? WHITE_ : BLUE, 30);
+
+    rect(fb, 32, 372, 624, 2, BLUE);              /* system information below */
+    ami_field(fb, 376, "Firmware Version", info->firmware, BLACK_);
     snprintf(buf, sizeof buf, "%s %s", info->cfw_name, info->cfw_version);
-    ami_field(fb, 376, "CFW", buf, BLACK_);
+    ami_field(fb, 408, "CFW", buf, BLACK_);
     snprintf(buf, sizeof buf, "%s %s",
              strncmp(info->product, "Nintendo ", 9) ? info->product : info->product + 9, info->model_code);
-    ami_field(fb, 408, "Platform", buf, BLACK_);
-    ami_field(fb, 440, "Processor", info->cpu, BLACK_);
+    ami_field(fb, 440, "Platform", buf, BLACK_);
+    ami_field(fb, 472, "Processor", info->cpu, BLACK_);
     snprintf(buf, sizeof buf, "%s / %s", info->cpu_speed, info->cpu_count);
-    ami_field(fb, 472, "Speed / Count", buf, BLACK_);
+    ami_field(fb, 504, "Speed / Count", buf, BLACK_);
     bsnx_ami_memory(info, buf, sizeof buf);
-    ami_field(fb, 504, "Total Memory", buf, BLACK_);
-    ami_field(fb, 536, "Internal Storage", info->emmc, BLACK_);
-    ami_field(fb, 568, "SD Card", info->sd, BLACK_);
+    ami_field(fb, 536, "Total Memory", buf, BLACK_);
+    snprintf(buf, sizeof buf, "%s / %s", info->emmc, info->sd);
+    ami_field(fb, 568, "Storage / SD Card", buf, BLACK_);
     ami_field(fb, 600, "emuMMC", info->secondary_master, BLACK_);
     if (s->year) snprintf(buf, sizeof buf, "[%02d/%02d/%04d]", s->month, s->day, s->year);
     else snprintf(buf, sizeof buf, "[Not set]");
@@ -281,14 +308,14 @@ static void ami_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uin
     draw_lines(fb, 704, 424, 456, help, BLUE, 35);
     rect(fb, 680, 496, 592, 2, BLUE);
     /* CP437: 0x18 0x19 = up/down arrows, 0x1B 0x1A = left/right */
-    draw_lines(fb, 704, 508, 572, "\x18\x19: Select Item\nA: Save & Apply\nY: System Log", BLUE, 18);
-    draw_lines(fb, 1008, 508, 572, "\x1B\x1A: Change Value\nX: Full Preview\n+: Exit", BLUE, 16);
+    draw_lines(fb, 704, 508, 572, "\x18\x19: Select Item\nA: Select\nY: System Log", BLUE, 18);
+    draw_lines(fb, 1008, 508, 572, "\x1B\x1A: Change Value\nX: Full Preview\nB/+: Exit", BLUE, 16);
 
     if (s->dirty) text(fb, 704, 632, "* changes are not saved", RED, 35);
     else if (s->status) text(fb, 704, 632, s->status, BLUE, 35);
 
-    if (s->ask_exit) ami_popup(fb, "Quit without saving?");
-    if (s->ask_restore) ami_popup(fb, "Remove BGH boot logo?");
+    const char *q = question(s, buf, sizeof buf);
+    if (q) ami_popup(fb, q);
 }
 
 void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *scratch) {
@@ -300,20 +327,21 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
         return;
     }
     /* CP437: 0x18 0x19 = up/down arrows, 0x1B 0x1A = left/right */
-    bars(fb, "\x18\x19:Select Item  \x1B\x1A:Change Value  A:Save Setup  X:Preview  Y:Log  +:Quit");
+    bars(fb, "\x18\x19:Select Item  \x1B\x1A:Change Value  A:Select  X:Preview  Y:Log  B/+:Quit");
     frame(fb, 8, 48, 610, 576); frame(fb, 632, 48, 642, 386); frame(fb, 632, 464, 642, 160);
 
-    static const int ROW_Y[UI_ROWS] = { 96, 176, 208, 0, 240, 320, 352, 384, 464, 512, 544 };
+    static const int ROW_Y[UI_ROWS] = { 96, 176, 208, 0, 240, 320, 352, 384, 464, 512, 544, 576 };
     static const char *LABEL[UI_ROWS] = { "Layout", "Everyday style", "Boot hint", "", "Serial number",
                                           "Switch by date", "Halloween", "New Year", "Boot delay", "> SAVE SETUP",
-                                          "> RESTORE OLD LOGO" };
+                                          "> RESTORE OLD LOGO", "> CHECK FOR UPDATE" };
     static const char *HELP[UI_ROWS] = {
         "Classic (Award) or AMI boot picture and menu style", "Color theme of the everyday boot picture",
         "Show the \"Hold ... to enter\" line on the boot picture", "",
         "Print the console serial number on the boot picture", "Change the boot picture by date (Halloween, New Year)",
         "Dates are set in config.ini", "Dates are set in config.ini", "",
         "Write config.ini, the boot picture and the boot delay",
-        "Remove BGH picture and module, bring back your old logo and boot delay" };
+        "Remove BGH picture and module, bring back your old logo and boot delay",
+        "Look for a newer BGH on GitHub and install it" };
     const hol_cfg *h = &info->holidays;
     char buf[64], name[24];
     text(fb, 48, 64, "LAYOUT", GRAY, 30);
@@ -366,15 +394,16 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
     else if (s->status) text(fb, 672, 584, s->status, YELLOW, 36);
 
     snprintf(buf, sizeof buf, "BGH v%s", BSNX_VERSION);
-    text(fb, 48, 584, buf, GRAY, 30);
+    text(fb, 592 - (int)strlen(buf) * 16, 64, buf, GRAY, 16);   /* top right: no row is highlighted there */
     char help[81];
     snprintf(help, sizeof help, "%s", s->row == UI_DELAY ? delay_help(s) : HELP[s->row]);
     for (char *p = help; *p; p++) if (*p == '\n') *p = ' ';
     centered(fb, 636, help, WHITE_);              /* item help at the bottom, as Award does */
-    if (s->ask_exit || s->ask_restore) {
+    const char *q = question(s, buf, sizeof buf);
+    if (q) {
         rect(fb, 384, 288, 512, 128, RED);
         frame(fb, 392, 296, 496, 112);
-        centered(fb, 320, s->ask_restore ? "Remove BGH Boot Logo (Y/N)?" : "Quit Without Saving (Y/N)?", WHITE_);
+        centered(fb, 320, q, WHITE_);
         centered(fb, 368, "A: Yes    B: No", YELLOW);
     }
 }

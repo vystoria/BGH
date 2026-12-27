@@ -45,3 +45,8 @@
 
 - hekate и Atmosphère — их авторам; логотипы принадлежат соответствующим проектам.
 - Экран и оформление воспроизводят старый BIOS / заставку hekate и не связаны с Nintendo, EPA и American Megatrends.
+
+## curl, zlib
+
+Встроены в `.nro` для обновления из программы (`switch-curl`, `switch-zlib` от devkitPro).
+curl: [лицензия](licenses/curl.txt). zlib: [лицензия zlib](https://zlib.net/zlib_license.html).

@@ -2,6 +2,17 @@
 
 [Русский](CHANGELOG.ru.md)
 
+## 1.7.0
+
+- New **Check for Update** item: updates the app from GitHub Releases (SHA-256 checked).
+- **A** now changes the value or runs the item; only **SAVE SETUP** writes. **B** exits with a question, popups lost the confusing “(Y/N)”, the full preview shows how to leave it.
+- Fixed: a hand-made `*.old` file could be deleted; our temporary name is now `*.bgh.old`.
+- Fixed: `config.ini` is brought back if a save was cut off.
+- Fixed: `cpu_speed = 1.02 GHz` showed 1 MHz.
+- Fixed: the “reboot to start the module” note was never shown.
+- Fixed: Restore Old Logo no longer forgets that there are unsaved changes.
+- Unchanged pictures are not rewritten; ready-made holiday pictures are deleted when no longer needed; New Year is prepared for two seasons instead of five.
+
 ## 1.6.0
 
 - New **Boot delay** row in both layouts: set hekate’s boot time delay (3–6 seconds) from the app. `hekate_ipl.ini` is changed only when you change it, and a backup is kept.
