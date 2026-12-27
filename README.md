@@ -15,7 +15,7 @@ Turn your Nintendo Switch boot logo into an old-school BIOS screen with your con
 
 ## Two layouts
 
-Switch with the **Layout** row in the app. Both menus have the same controls: **Up/Down** select a row, **Left/Right** change it. **A** changes the value or runs the item; nothing is written until you choose **SAVE SETUP** (**Save and Apply** in AMI).
+Switch with the **Layout** row in the app. Both menus have the same controls: **Up/Down** select a row, **Left/Right** change it. **A** changes the value or runs the item; nothing is written until you choose **Install Boot Logo** (called **Save Changes** once installed). The app then offers to reboot so you can see the result; you do not have to.
 
 | | Boot picture | App menu |
 |---|---|---|
@@ -65,7 +65,7 @@ You need a Switch that can already run hekate and homebrew.
 2. Copy it to `sd:/switch/BGH/`.
 3. Open it from hbmenu. **Up/Down** select a row, **Left/Right** change it, **A** selects, **X** opens the full-screen preview (**B** goes back), **Y** shows the console details, **+** or **B** exits. Run it from emuMMC if you want the emuMMC firmware version.
 4. In hekate, open **Options** and set **Auto Boot** to the entry you normally use.
-5. In BGH, choose **Boot delay** (3 seconds or more) and save.
+5. In BGH, choose **Install Boot Logo**. **Boot delay** starts at 3 seconds; you can raise it.
 
 Without the delay the logo only flashes.
 
@@ -80,7 +80,7 @@ The **Boot delay** row is hekate’s **Boot time delay**, so you don’t have to
 
 ## Holidays
 
-Turn **Switch by date** on and save. The app saves your everyday picture and the holiday pictures to `sd:/config/BGH/auto/` and installs a small Atmosphère background module. Reboot once to start it. Holiday switching belongs to the classic layout: while **Layout** is **AMI POST**, saving writes one AMI picture and removes the module flag (your holiday setting is kept in `config.ini` and works again when you switch back).
+Turn **Holiday pictures** on and save. The app saves your everyday picture and the holiday pictures to `sd:/config/BGH/auto/` and installs a small Atmosphère background module. Reboot once to start it. Holiday switching belongs to the classic layout: while **Layout** is **AMI POST**, saving writes one AMI picture and removes the module flag (your holiday setting is kept in `config.ini` and works again when you switch back).
 
 On every boot the module checks the console date and puts the matching picture in place, so you don’t need to open the app.
 
@@ -92,7 +92,7 @@ On every boot the module checks the console date and puts the matching picture i
 - The holiday art takes the place of the side logo, and long `line1`…`line4` are cut at about 38 characters.
 - What the module did last is written to `sd:/config/BGH/module.log`.
 
-To turn it off, set **Switch by date** to Disabled and save. To remove the module completely, delete `sd:/atmosphere/contents/4200000000B007AE/`. If the console has trouble booting after installing it, delete that folder with the SD card in a PC.
+To turn it off, set **Holiday pictures** to Disabled and save. To remove the module completely, delete `sd:/atmosphere/contents/4200000000B007AE/`. If the console has trouble booting after installing it, delete that folder with the SD card in a PC.
 
 ## Settings
 
@@ -132,7 +132,7 @@ line2 = Press _DEL_ to enter SETUP
 | `bios_id` | auto | Bottom ID line. Empty hides it. |
 | `monitor` | `vga` | `vga`, `vga_mono`, `green`, `amber`, `inverse`, `blue`; Classic only: `halloween`, `newyear` |
 | `color`, `highlight`, `background`, `logo_color` | `light_cyan`, `yellow`, `blue`, `white` | For `monitor = blue`: your own colors, as a VGA color name (`light_red`, `brown`…) or `#RRGGBB`. The menu then shows `CUSTOM` |
-| `holidays` | `off` | Classic only: switch holiday screens by date (`on` or `off`, same as **Switch by date**) |
+| `holidays` | `off` | Classic only: switch holiday screens by date (`on` or `off`, same as **Holiday pictures**) |
 | `halloween_dates` | `10-24..11-01` | `MM-DD..MM-DD`, both days included |
 | `newyear_dates` | `12-20..01-10` | `MM-DD..MM-DD`, may cross New Year |
 | `hold` | `1` | Show the “Hold …” hint (`1` or `0`) |
@@ -149,9 +149,11 @@ line2 = Press _DEL_ to enter SETUP
 
 Choose **Restore Old Logo** in the menu, press **A** and confirm with **A**. The app:
 
-- removes its holiday module and turns **Switch by date** off;
+- removes its holiday module and turns **Holiday pictures** off;
 - puts back the newest boot logo that BGH had replaced. If there was none, it removes its own picture;
 - writes back the boot delay you had before BGH changed it.
+
+The app then offers to reboot, and the menu shows that the logo is not installed: **Install Boot Logo** puts it back (with a 3 second delay).
 
 Press **Y** instead of **A** to do the same but turn the boot delay off (`bootwait=0`). hekate then boots at once and shows no boot logo at all, neither yours nor its own; hold **VOL-** from power on to open its menu. **Restore Old Logo** with **A** brings the old delay back.
 

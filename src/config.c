@@ -29,7 +29,7 @@ const char BSNX_DEFAULT_CONFIG[] =
 "# background = blue\n"
 "# logo_color = white\n"
 "\n"
-"# Holiday pictures switch by themselves (Switch by date in the app). Classic layout only. Dates are MM-DD..MM-DD.\n"
+"# Holiday pictures switch by themselves (Holiday pictures in the app). Classic layout only. Dates are MM-DD..MM-DD.\n"
 "# holidays = off\n"
 "# halloween_dates = 10-24..11-01\n"
 "# newyear_dates = 12-20..01-10\n"

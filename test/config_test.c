@@ -335,6 +335,15 @@ int main(void) {
     ui_change(&a, &u, -1, 0); assert(a.layout == BSNX_LAYOUT_AMI);
     a.layout = BSNX_LAYOUT_CLASSIC; u.row = UI_HINT;
     ui_change(&a, &u, 0, 1);  assert(u.row == UI_SERIAL);
+    /* nothing to undo: Restore is skipped; a new install offers 3..6 seconds only */
+    ui_state n = { .row = UI_SAVE, .no_restore = 1, .hk = { .state = BSNX_HK_OK, .delay = 0 }, .delay = 3 };
+    ui_change(&a, &n, 0, 1);  assert(n.row == UI_UPDATE);
+    ui_change(&a, &n, 0, -1); assert(n.row == UI_SAVE);
+    n.row = UI_DELAY;
+    ui_change(&a, &n, -1, 0); assert(n.delay == 6);
+    ui_change(&a, &n, 1, 0);  assert(n.delay == 3);
+    n.installed = 1;          /* installed: the value hekate has stays reachable */
+    ui_change(&a, &n, -1, 0); assert(n.delay == 0);
     /* 12. AMI counts memory in MB, but keeps a text from config.ini as written */
     char mem[32];
     bsnx_info_defaults(&a);

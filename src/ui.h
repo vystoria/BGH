@@ -4,10 +4,10 @@
 #include "hekate.h"
 
 #ifndef BSNX_VERSION            /* set from APP_VERSION in the Makefile */
-#define BSNX_VERSION "1.8.0"
+#define BSNX_VERSION "1.9.0"
 #endif
 
-enum { UI_LAYOUT, UI_STYLE, UI_HINT, UI_ESTAR /* AMI only */, UI_SERIAL, UI_HOLIDAYS, UI_HALLOWEEN, UI_NEWYEAR, UI_DELAY, UI_SAVE, UI_RESTORE, UI_UPDATE, UI_ROWS };
+enum { UI_LAYOUT, UI_STYLE, UI_HINT, UI_ESTAR /* AMI only */, UI_SERIAL, UI_HOLIDAYS, UI_DELAY, UI_SAVE, UI_RESTORE, UI_UPDATE, UI_ROWS };
 /* what A on the highlighted row asks the app to do */
 enum { UI_ACT_NONE, UI_ACT_SAVE, UI_ACT_RESTORE, UI_ACT_UPDATE };
 
@@ -16,6 +16,10 @@ typedef struct {
     char new_version[16];       /* offered by the update popup */
     int year, month, day;       /* year 0 = clock not set */
     const char *module;         /* module state text */
+    int installed;              /* the boot logo on the SD card is ours */
+    int no_restore;             /* there is nothing of ours to undo: Restore is greyed out */
+    int full_view;              /* full preview: 0 = current, 1 = Halloween, 2 = New Year */
+    const char *popup;          /* result of Save / Restore with a reboot offer, or NULL */
     const char *status;         /* result of the last action */
     const char *report, *log;   /* info page: detected values, config.ini problems */
     bsnx_hekate hk;             /* hekate_ipl.ini as it is on the SD card */
