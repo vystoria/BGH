@@ -13,7 +13,7 @@ TARGET		:=	BGH
 BUILD		:=	build
 APP_TITLE	:=	BGH
 APP_AUTHOR	:=	vystoria
-APP_VERSION	:=	1.6.0
+APP_VERSION	:=	1.7.0
 SOURCES		:=	src nx
 DATA		:=	data
 INCLUDES	:=	src
@@ -35,7 +35,7 @@ CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,--gc-sections -Wl,-Map,$(notdir $*.map)
 
-LIBS	:= -lnx
+LIBS	:= -lcurl -lz -lnx
 LIBDIRS	:= $(PORTLIBS) $(LIBNX)
 
 #---------------------------------------------------------------------------------

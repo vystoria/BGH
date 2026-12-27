@@ -49,11 +49,22 @@ int bsnx_same_file(const char *a, const char *b) {
     return same;
 }
 
+/* our own suffix: "<file>.old" may be a backup somebody made by hand */
+static int old_name(char *old, size_t n, const char *path) {
+    int w = snprintf(old, n, "%s.bgh.old", path);
+    return w < 0 || (size_t)w >= n ? -1 : 0;
+}
+
+void bsnx_recover(const char *path) {
+    char old[320];
+    if (!path || old_name(old, sizeof old, path)) return;
+    if (!bsnx_file_exists(path) && bsnx_file_exists(old)) rename(old, path);
+}
+
 int bsnx_replace_file(const char *tmp, const char *dst) {
     char old[320];
     if (!tmp || !dst || !is_regular_file(tmp)) return -1;
-    int w = snprintf(old, sizeof old, "%s.old", dst);
-    if (w < 0 || (size_t)w >= sizeof old) return -1;
+    if (old_name(old, sizeof old, dst)) return -1;
 
     struct stat st;
     int dst_exists = (stat(dst, &st) == 0);

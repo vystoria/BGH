@@ -47,3 +47,8 @@ What was taken:
 - hekate and Atmosphère belong to their authors; the logos belong to their projects.
 - The screen and its styling recreate an old BIOS / the hekate boot screen and are not affiliated with
   Nintendo, the EPA or American Megatrends.
+
+## curl, zlib
+
+Linked into the `.nro` for the in-app update (devkitPro `switch-curl`, `switch-zlib`).
+curl: [license](licenses/curl.txt). zlib: [zlib license](https://zlib.net/zlib_license.html).

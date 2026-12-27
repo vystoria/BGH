@@ -98,7 +98,7 @@ int main(void) {
     remove("boot.bmp");
     hol_apply(&c, 2026, 10, 31, "auto", "boot.bmp");               /* missing -> written */
     assert(bsnx_same_file("boot.bmp", "auto/halloween.bmp"));
-    assert(!bsnx_file_exists("boot.bmp.tmp") && !bsnx_file_exists("boot.bmp.old"));
+    assert(!bsnx_file_exists("boot.bmp.tmp") && !bsnx_file_exists("boot.bmp.bgh.old"));
 
     /* 7. every style renders; long lines do not run into the holiday pictures */
     for (int mode = 0; mode < BSNX_MONITOR_COUNT; mode++) {

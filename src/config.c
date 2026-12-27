@@ -54,7 +54,7 @@ const char BSNX_DEFAULT_CONFIG[] =
 "# emmc = 64G\n"
 "# sd = 512G\n"
 "\n"
-"# Where to write the picture (the old file is saved once as .bak):\n"
+"# Where to write the picture (a logo not made by BGH is kept as .bak, .bak2 ...):\n"
 "# output = sdmc:/bootloader/bootlogo.bmp\n";
 
 static void logf_add(char *log, size_t sz, const char *msg, const char *a) {
@@ -129,7 +129,9 @@ int bsnx_config_apply(FILE *f, bsnx_info *in, char *out_path, size_t out_sz, cha
             SET(cpu_speed);
             char *unit;                                    /* "1.02GHz" or "133MHz" */
             double x = strtod(v, &unit);
-            if (x > 0 && x < 100000) in->cpu_mhz = (unsigned)(*unit == 'G' ? x * 1000 + 0.5 : x + 0.5);
+            while (*unit == ' ') unit++;                    /* "1.02 GHz" */
+            int ghz = *unit == 'G' || *unit == 'g';
+            if (x > 0 && x < 100000) in->cpu_mhz = (unsigned)(ghz ? x * 1000 + 0.5 : x + 0.5);
         }
         else if (IS("cpu_count"))   SET(cpu_count);
         else if (IS("secondary_master")) SET(secondary_master);

@@ -232,13 +232,6 @@ int bsnx_hekate_restore_delay(const char *path, const char *memo, int *seconds) 
     return undo;
 }
 
-void bsnx_hekate_recover(const char *path) {
-    char old[320];
-    int w = snprintf(old, sizeof old, "%s.old", path);
-    if (w < 0 || (size_t)w >= sizeof old) return;
-    if (!bsnx_file_exists(path) && bsnx_file_exists(old)) rename(old, path);
-}
-
 int bsnx_delay_step(int delay, int original, int step) {
     static const int OPT[] = {3, 4, 5, 6};
     int list[sizeof OPT / sizeof OPT[0] + 1], n = 0, at = 0, placed = 0;

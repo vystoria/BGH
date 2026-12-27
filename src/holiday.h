@@ -37,6 +37,9 @@ void hol_load_config(const char *config_path, hol_cfg *c, char *out_path, size_t
 
 /* Path of a ready-made picture: <dir>/normal.bmp, halloween.bmp or newyear-YYYY.bmp */
 void hol_picture_path(char *out, size_t n, const char *dir, int season, int newyear_year);
+/* Deletes the app's ready-made pictures: all of them (keep_count 0), or only the New Year ones
+ * outside keep_from .. keep_from + keep_count - 1. */
+void hol_prune_pictures(const char *dir, int keep_from, int keep_count);
 /* The module's whole job. Puts today's picture at out_path if it is one of ours (or missing).
  * Returns a short text for the log. */
 const char *hol_apply(const hol_cfg *c, int year, int month, int day, const char *auto_dir, const char *out_path);

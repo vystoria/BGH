@@ -104,3 +104,5 @@ void bsnx_render(const bsnx_info *info, uint32_t *fb);
 /* Write fb as Hekate bootlogo: rotated 90 deg CCW (=> 720x1280), 32-bit BGRA, bottom-up, 54-byte header.
  * Uses a 45 KB tiled strip buffer when available (falls back to 2.8 KB stack row). Returns 0 on success. */
 int  bsnx_write_bootlogo_bmp(FILE *f, const uint32_t *fb);
+/* 1 if the file at path already holds exactly what the function above would write. */
+int  bsnx_bootlogo_matches(const char *path, const uint32_t *fb);

@@ -10,19 +10,24 @@ config_test: test/config_test.c $(MENU) src/config.h src/ui.h src/hekate.h $(COR
 	$(CC) $(HOST_CFLAGS) -o $@ test/config_test.c $(MENU) $(CORE)
 holiday_test: test/holiday_test.c src/config.c src/config.h $(CORE) $(HDRS)
 	$(CC) $(HOST_CFLAGS) -o $@ test/holiday_test.c src/config.c $(CORE)
+release_test: test/release_test.c src/release.c src/release.h $(CORE) $(HDRS)
+	$(CC) $(HOST_CFLAGS) -o $@ test/release_test.c src/release.c $(CORE)
 ui_check: src/ui.c src/ui.h src/hekate.h $(HDRS)
 	$(CC) $(HOST_CFLAGS) -fsyntax-only src/ui.c
-test: bsnx_cli config_test holiday_test ui_check
+test: bsnx_cli config_test holiday_test release_test ui_check
 	./config_test
 	./holiday_test
+	./release_test
 	python3 test/holiday_compare.py
 	python3 test/compare.py
 san: test/config_test.c test/holiday_test.c src/config.c $(CORE) $(HDRS)
 	$(CC) -O1 -g -Wall -Wextra -fsanitize=address,undefined -o config_test_san test/config_test.c $(MENU) $(CORE)
 	$(CC) -O1 -g -Wall -Wextra -fsanitize=address,undefined -o holiday_test_san test/holiday_test.c src/config.c $(CORE)
 	./config_test_san
+	$(CC) -O1 -g -Wall -Wextra -fsanitize=address,undefined -o release_test_san test/release_test.c src/release.c $(CORE)
+	./release_test_san
 	./holiday_test_san
-	rm -f config_test_san holiday_test_san
+	rm -f config_test_san holiday_test_san release_test_san
 clean:
-	rm -f bsnx_cli config_test holiday_test config_test_san holiday_test_san
+	rm -f bsnx_cli config_test holiday_test release_test config_test_san holiday_test_san release_test_san
 .PHONY: test san clean ui_check

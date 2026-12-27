@@ -2,6 +2,7 @@
 #include "files.h"
 #include <ctype.h>
 #include <string.h>
+#include <unistd.h>
 
 void hol_defaults(hol_cfg *c) {
     c->enabled = 0;
@@ -133,13 +134,29 @@ void hol_picture_path(char *out, size_t n, const char *dir, int season, int newy
     else                              snprintf(out, n, "%s/normal.bmp", dir);
 }
 
+void hol_prune_pictures(const char *dir, int keep_from, int keep_count) {
+    char path[300];
+    if (!keep_count) {
+        hol_picture_path(path, sizeof path, dir, HOL_NONE, 0);
+        if (bsnx_is_own_bmp(path)) remove(path);
+        hol_picture_path(path, sizeof path, dir, HOL_HALLOWEEN, 0);
+        if (bsnx_is_own_bmp(path)) remove(path);
+    }
+    for (int y = 2020; y <= 2110; y++) {             /* every year the app could have prepared */
+        if (keep_count && y >= keep_from && y < keep_from + keep_count) continue;
+        hol_picture_path(path, sizeof path, dir, HOL_NEWYEAR, y);
+        if (bsnx_is_own_bmp(path)) remove(path);
+    }
+    if (!keep_count) rmdir(dir);                     /* stays if somebody else's files are in it */
+}
+
 const char *hol_apply(const hol_cfg *c, int year, int month, int day, const char *auto_dir, const char *out_path) {
     char src[300];
     if (!c->enabled) return "holidays are off";
     if (!out_path || !out_path[0]) return "invalid output path";
     hol_picture_path(src, sizeof src, auto_dir, hol_season(c, month, day), hol_newyear_year(year, month));
     if (!bsnx_file_exists(src)) hol_picture_path(src, sizeof src, auto_dir, HOL_NONE, 0);
-    if (!bsnx_file_exists(src)) return "no ready pictures, open the app and press A";
+    if (!bsnx_file_exists(src)) return "no ready pictures, open the app and save";
     if (bsnx_file_exists(out_path)) {
         if (!bsnx_is_own_bmp(out_path)) return "boot logo was replaced by hand, left as is";
         if (bsnx_same_file(src, out_path)) return "already up to date";

@@ -83,13 +83,31 @@ static void hekate_tests(void) {
     assert(h.state == BSNX_HK_NO_FILE && bsnx_hekate_set_delay("h.ini", "h.memo", 5) && !bsnx_file_exists("h.ini"));
 
     /* a write cut off between the renames is undone, an existing file is never replaced */
-    put("h.ini.old", "[config]\n");
-    bsnx_hekate_recover("h.ini");
-    assert(!strcmp(get("h.ini"), "[config]\n") && !bsnx_file_exists("h.ini.old"));
-    put("h.ini.old", "stale");
-    bsnx_hekate_recover("h.ini");
+    put("h.ini.bgh.old", "[config]\n");
+    bsnx_recover("h.ini");
+    assert(!strcmp(get("h.ini"), "[config]\n") && !bsnx_file_exists("h.ini.bgh.old"));
+    put("h.ini.bgh.old", "stale");
+    bsnx_recover("h.ini");
     assert(!strcmp(get("h.ini"), "[config]\n"));
-    remove("h.ini"); remove("h.ini.old");
+    remove("h.ini.bgh.old");
+    /* a backup the user made by hand survives a write */
+    put("h.ini", "[config]\nbootwait=3\n"); put("h.ini.old", "mine\n");
+    assert(!bsnx_hekate_set_delay("h.ini", "h.memo", 5));
+    assert(!strcmp(get("h.ini.old"), "mine\n"));
+    remove("h.ini.bgh.bak"); remove("h.memo");
+    /* "1.02 GHz" must not become 1 MHz */
+    static const struct { const char *v; unsigned mhz; } CPU[] = {
+        {"1.02GHz", 1020}, {"1.02 GHz", 1020}, {"1.78ghz", 1780}, {"1785 MHz", 1785} };
+    for (size_t i = 0; i < sizeof CPU / sizeof CPU[0]; i++) {
+        char line[64], out[64] = "", log[256];
+        snprintf(line, sizeof line, "cpu_speed = %s\n", CPU[i].v);
+        put("cpu.ini", line);
+        bsnx_info in; bsnx_info_defaults(&in);
+        FILE *f = fopen("cpu.ini", "r");
+        assert(f && !bsnx_config_apply(f, &in, out, sizeof out, log, sizeof log) && in.cpu_mhz == CPU[i].mhz);
+        fclose(f);
+    }
+    remove("cpu.ini"); remove("h.ini"); remove("h.ini.old");
 
     /* undo: back to the value from before the first change, 0 included */
     int sec = -1;
@@ -298,6 +316,13 @@ int main(void) {
     ui_change(&a, &u, 0, 1);  assert(u.row == UI_RESTORE);
     u.dirty = 0;
     ui_change(&a, &u, 1, 0);  assert(!u.dirty);                  /* an action, not a setting */
+    ui_change(&a, &u, 0, 1);  assert(u.row == UI_UPDATE);
+    u.dirty = 0;
+    assert(ui_press_a(&a, &u) == UI_ACT_UPDATE && !u.dirty);
+    u.row = UI_SAVE;    assert(ui_press_a(&a, &u) == UI_ACT_SAVE && !u.dirty);
+    u.row = UI_RESTORE; assert(ui_press_a(&a, &u) == UI_ACT_RESTORE && !u.dirty);
+    u.row = UI_HINT;    { int hint = a.hold_enabled; assert(ui_press_a(&a, &u) == UI_ACT_NONE && a.hold_enabled == !hint && u.dirty); }
+    u.row = UI_UPDATE;  u.dirty = 0;
     ui_change(&a, &u, 0, 1);  assert(u.row == UI_LAYOUT);
     ui_change(&a, &u, 1, 0);  assert(a.layout == BSNX_LAYOUT_CLASSIC && u.row == UI_LAYOUT);
     ui_change(&a, &u, -1, 0); assert(a.layout == BSNX_LAYOUT_AMI);
