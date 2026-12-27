@@ -51,6 +51,8 @@ static CURL *request(const char *url, char *err) {
     curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS, (long)(BSNX_PROTOCOLS));
     curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 15L);
     curl_easy_setopt(c, CURLOPT_TIMEOUT, 120L);
+    curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 100L);   /* stalled: under 100 B/s for 30 s */
+    curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 30L);
     curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L);
     curl_easy_setopt(c, CURLOPT_ERRORBUFFER, err);
     return c;
@@ -99,6 +101,7 @@ static int fetch(const char *version, const char *file, blob *b, char *msg, size
     return r == CURLE_OK ? 0 : -1;
 }
 
+/* HOME -> close is held back only here: a download can be dropped at any moment, a half-done replace can't */
 static int write_over(const char *self, const blob *b) {
     char tmp[320];
     int w = snprintf(tmp, sizeof tmp, "%s.update", self);
@@ -128,11 +131,15 @@ int bsnx_update_install(const char *version, const char *self, char *msg, size_t
             sha256CalculateHash(got, nro.data, nro.len);
             if (nro.len < 0x20 || memcmp(nro.data + 0x10, "NRO0", 4) || memcmp(got, want, sizeof got))
                 snprintf(msg, msz, "Update failed.\nThe download is damaged.");
-            else if (write_over(self, &nro))
-                snprintf(msg, msz, "Update failed.\nCould not replace the program file.");
             else {
-                snprintf(msg, msz, "Updated to %s.", version);
-                rc = 0;
+                appletLockExit();
+                int bad = write_over(self, &nro);
+                appletUnlockExit();
+                if (bad) snprintf(msg, msz, "Update failed.\nCould not replace the program file.");
+                else {
+                    snprintf(msg, msz, "Updated to %s.", version);
+                    rc = 0;
+                }
             }
         }
     }

@@ -656,9 +656,7 @@ int main(int argc, char **argv) {
             }
             if (do_update) {
                 busy(&fb, &info, &ui, status, sizeof status, "Downloading update...");
-                appletLockExit();
                 int rc = bsnx_update_install(ui.new_version, self, status, sizeof status);
-                appletUnlockExit();
                 char args[320];
                 snprintf(args, sizeof args, "\"%s\"", self);
                 if (rc) ui.info_page = 1;

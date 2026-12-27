@@ -394,7 +394,7 @@ void ui_draw(const bsnx_info *info, const ui_state *s, uint32_t *fb, uint32_t *s
     else if (s->status) text(fb, 672, 584, s->status, YELLOW, 36);
 
     snprintf(buf, sizeof buf, "BGH v%s", BSNX_VERSION);
-    text(fb, 432, 576, buf, GRAY, 10);
+    text(fb, 592 - (int)strlen(buf) * 16, 64, buf, GRAY, 16);   /* top right: no row is highlighted there */
     char help[81];
     snprintf(help, sizeof help, "%s", s->row == UI_DELAY ? delay_help(s) : HELP[s->row]);
     for (char *p = help; *p; p++) if (*p == '\n') *p = ' ';
